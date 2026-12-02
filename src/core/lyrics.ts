@@ -58,16 +58,31 @@ export function parseLRC(text: string): { synced: boolean; lines: LyricLine[] } 
   return { synced, lines: out };
 }
 
-function buildQuery(artist?: string, title?: string): string {
+interface LyricsLookupOptions {
+  /** Live station names are not reliably formatted as "Artist - Song". */
+  live?: boolean;
+  /** Local paths are filenames, not provider-supplied track metadata. */
+  local?: boolean;
+}
+
+function buildQuery(artist?: string, title?: string, options: LyricsLookupOptions = {}): string {
   const a = (artist ?? "").trim();
   const t = (title ?? "").trim();
-  if (a && t) return `${a} ${t}`;
-  return t || a;
+  if (a) return t ? `${a} ${t}` : a;
+  if (t && !options.live && !options.local) {
+    const separator = t.indexOf(" - ");
+    if (separator > 0) {
+      const inferredArtist = t.slice(0, separator).trim();
+      const song = t.slice(separator + 3).trim();
+      if (inferredArtist && song) return `${inferredArtist} ${song}`;
+    }
+  }
+  return t;
 }
 
 /** Look up lyrics on LRCLIB. Returns a result or source:"none" if not found. */
-export async function fetchLyrics(artist: string | undefined, title: string | undefined): Promise<LyricsResult> {
-  const q = buildQuery(artist, title);
+export async function fetchLyrics(artist: string | undefined, title: string | undefined, options: LyricsLookupOptions = {}): Promise<LyricsResult> {
+  const q = buildQuery(artist, title, options);
   if (!q) return { synced: false, lines: [], source: "none" };
   const url = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
   interface LrcResult {

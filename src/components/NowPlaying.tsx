@@ -37,9 +37,10 @@ function stateLabel(state: string): { text: string; cls: string } {
   }
 }
 
-function trackName(t: Track | null): string {
+function trackName(t: Track | null, streamTitleOverride?: string | null): string {
   if (!t) return "Nothing playing";
   if (t.streamTitle) return t.streamTitle;
+  if (streamTitleOverride) return streamTitleOverride;
   if (t.artist) return `${t.title} — ${t.artist}`;
   return t.title;
 }
@@ -93,7 +94,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
           ) : (
             <>
               <span className="glyph nf-icon" aria-hidden>{"\\uf001"}</span>
-              <span className="name">{trackName(s.track)}</span>
+              <span className="name">{trackName(s.track, s.streamTitleOverride)}</span>
             </>
           )}
         </div>
@@ -170,7 +171,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
           <span className="glyph nf-icon" aria-hidden>
             {"\uf001"}
           </span>
-          <span className="name">{trackName(s.track)}</span>
+          <span className="name">{trackName(s.track, s.streamTitleOverride)}</span>
         </div>
         <div className="time-status">
           <span>

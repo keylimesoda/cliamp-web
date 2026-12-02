@@ -9,21 +9,26 @@ import { usePlayerStore } from "../store/player";
 export default function LyricsOverlay({ onClose }: { onClose: () => void }) {
   const track = usePlayerStore((s) => s.track);
   const position = usePlayerStore((s) => s.position);
+  const streamTitleOverride = usePlayerStore((s) => s.streamTitleOverride);
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const live = track?.stream === true || track?.live === true;
+  const local = track?.provider === "local";
+  const lyricsTitle = track?.streamTitle?.trim()
+    ? track.streamTitle
+    : streamTitleOverride ?? track?.title;
   const synced = !live && lyrics?.synced === true;
 
-  // Fetch when the track changes (or on open).
+  // Fetch when the track or its effective title changes.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
     setLyrics(null);
-    fetchLyrics(track?.artist, track?.title)
+    fetchLyrics(track?.artist, lyricsTitle, { live, local })
       .then((r) => {
         if (!cancelled) setLyrics(r);
       })
@@ -36,7 +41,7 @@ export default function LyricsOverlay({ onClose }: { onClose: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [track?.path]);
+  }, [track?.path, track?.artist, lyricsTitle, live, local]);
 
   // Auto-scroll the active line into view in synced mode.
   useEffect(() => {

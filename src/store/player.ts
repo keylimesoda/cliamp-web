@@ -227,6 +227,8 @@ export interface PlayerState {
   booted: boolean;
   // playback
   track: Track | null;
+  /** Ephemeral Lua/plugin display override; never persisted with the track. */
+  streamTitleOverride: string | null;
   state: PlaybackState;
   position: number;
   duration: number;
@@ -288,6 +290,7 @@ export interface PlayerState {
   cycleRepeat: () => void;
   queueToggle: (displayPos: number) => void;
   setTheme: (name: string) => void;
+  setStreamTitle: (title: string) => void;
   clearError: () => void;
 }
 
@@ -334,7 +337,10 @@ function syncMediaSession(): void {
     handlers.seekBackward = () => usePlayerStore.getState().seekRelative(isSpokenTrack(s.track) ? -15 : -10);
     handlers.seekTo = (t: number) => usePlayerStore.getState().seek(t);
   }
-  updateMediaSession(s.track, s.state, handlers);
+  const mediaTrack = s.track && s.streamTitleOverride && !s.track.streamTitle?.trim()
+    ? { ...s.track, streamTitle: s.streamTitleOverride }
+    : s.track;
+  updateMediaSession(mediaTrack, s.state, handlers);
 }
 
 function startPositionPolling(): void {
@@ -464,6 +470,7 @@ function onVisibility(): void {
 export const usePlayerStore = create<PlayerState>()((set, get) => ({
   booted: false,
   track: null,
+  streamTitleOverride: null,
   state: "stopped",
   position: 0,
   duration: 0,
@@ -502,7 +509,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
           playlist.next();
           scrobbled = false;
           syncPlaylistUI();
-          setState({ track: now, position: 0, duration: eng.getDuration(), seekable: eng.isSeekable() });
+          setState({ track: now, streamTitleOverride: null, position: 0, duration: eng.getDuration(), seekable: eng.isSeekable() });
           persistSession();
           void armNextGapless();
           syncMediaSession();
@@ -513,7 +520,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
         } else {
           // natural end with nothing preloaded
           wantsPlayback = false;
-          setState({ state: "stopped", position: 0 });
+          setState({ state: "stopped", position: 0, streamTitleOverride: null });
           clearMediaSession();
           persistSession();
         }
@@ -635,7 +642,11 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     const initialized = track.provider === "podcast" ? Promise.resolve() : engine!.init();
     const start = startAtSec ?? resumePosition(findProgress(useListening.getState().entries, track));
     recoveryPosition = start;
-    set({ error: null, track, position: start, state: "buffering" });
+    const current = get();
+    const streamTitleOverride = current.track?.path === track.path && !track.streamTitle?.trim()
+      ? current.streamTitleOverride
+      : null;
+    set({ error: null, track, position: start, state: "buffering", streamTitleOverride });
     persistSession();
     let src: ResolvedSource;
     try {
@@ -839,6 +850,14 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   setTheme(name) {
     set({ theme: name });
     persistSettings();
+  },
+  setStreamTitle(title) {
+    const track = get().track;
+    if (!(track?.live || track?.stream) || track.streamTitle?.trim() || typeof title !== "string") return;
+    const override = title.trim() ? title : null;
+    if (override === get().streamTitleOverride) return;
+    set({ streamTitleOverride: override });
+    syncMediaSession();
   },
   clearError() {
     set({ error: null });
