@@ -34,6 +34,8 @@ export interface TrackInfo {
 
 export interface PlayerSnapshot {
   track: TrackInfo | null;
+  /** Raw stream metadata, excluding the plugin display override. */
+  streamTitle: string;
   state: string; // "stopped" | "playing" | "paused" | "buffering" | "seeking"
   position: number;
   duration: number;
@@ -302,7 +304,7 @@ export class LuaHost {
     const c = new LuaTable();
 
     const snap = (): PlayerSnapshot => self.bridge?.snapshot() ?? {
-      track: null, state: "stopped", position: 0, duration: 0, volumeDb: 0, speed: 1,
+      track: null, streamTitle: "", state: "stopped", position: 0, duration: 0, volumeDb: 0, speed: 1,
       mono: false, repeat: "off", shuffle: "off", eqPreset: "Flat", eqGains: new Array(10).fill(0),
     };
 
@@ -311,6 +313,7 @@ export class LuaHost {
     player.set("state", new LuaFunction(() => [snap().state]));
     player.set("position", new LuaFunction(() => [snap().position]));
     player.set("duration", new LuaFunction(() => [snap().duration]));
+    player.set("stream_title", new LuaFunction(() => [snap().streamTitle]));
     player.set("volume", new LuaFunction(() => [snap().volumeDb]));
     player.set("speed", new LuaFunction(() => [snap().speed]));
     player.set("mono", new LuaFunction(() => [snap().mono]));
@@ -332,6 +335,7 @@ export class LuaHost {
     player.set("set_volume", control("set_volume"));
     player.set("set_speed", control("set_speed"));
     player.set("seek", control("seek"));
+    player.set("set_stream_title", control("set_stream_title"));
     player.set("set_eq_preset", control("set_eq_preset"));
     player.set("set_eq_band", control("set_eq_band"));
     c.set("player", player);

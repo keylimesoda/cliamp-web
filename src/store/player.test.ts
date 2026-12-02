@@ -296,3 +296,47 @@ describe("native subscription appends", () => {
     await s.play(); expect(mod.usePlayerStore.getState().track).toEqual(tracks[0]);
   });
 });
+
+describe("stream title overrides", () => {
+  it("applies and clears a plugin override only on a live stream", async () => {
+    const radio = { path: "https://radio.fixture/live", title: "Station", stream: true, live: true, provider: "radio" };
+    await mod.usePlayerStore.getState().playTrack(radio);
+    mod.usePlayerStore.getState().setStreamTitle("Artist - Song");
+    expect(mod.usePlayerStore.getState().streamTitleOverride).toBe("Artist - Song");
+
+    mod.usePlayerStore.getState().setStreamTitle("");
+    expect(mod.usePlayerStore.getState().streamTitleOverride).toBeNull();
+  });
+
+  it("allows overrides for live tracks marked as streams", async () => {
+    const radio = { path: "https://radio.fixture/live-stream-only", title: "Station", stream: true, provider: "radio" };
+    await mod.usePlayerStore.getState().playTrack(radio);
+    mod.usePlayerStore.getState().setStreamTitle("Artist - Song");
+    expect(mod.usePlayerStore.getState().streamTitleOverride).toBe("Artist - Song");
+  });
+
+  it("clears the override on a new track and ignores overrides for finite tracks", async () => {
+    const radio = { path: "https://radio.fixture/live", title: "Station", stream: true, live: true, provider: "radio" };
+    await mod.usePlayerStore.getState().playTrack(radio);
+    mod.usePlayerStore.getState().setStreamTitle("Artist - Song");
+    await mod.usePlayerStore.getState().playTrack(tracks[0]);
+    expect(mod.usePlayerStore.getState().streamTitleOverride).toBeNull();
+    mod.usePlayerStore.getState().setStreamTitle("Should not apply");
+    expect(mod.usePlayerStore.getState().streamTitleOverride).toBeNull();
+  });
+
+  it("keeps provider-supplied raw stream titles ahead of plugin overrides", async () => {
+    const radio = { path: "https://radio.fixture/live", title: "Station", stream: true, live: true, streamTitle: "ICY title", provider: "radio" };
+    await mod.usePlayerStore.getState().playTrack(radio);
+    mod.usePlayerStore.getState().setStreamTitle("Plugin title");
+    expect(mod.usePlayerStore.getState().streamTitleOverride).toBeNull();
+  });
+
+  it("drops an earlier plugin override when raw metadata appears on the same stream", async () => {
+    const radio = { path: "https://radio.fixture/live", title: "Station", stream: true, live: true, provider: "radio" };
+    await mod.usePlayerStore.getState().playTrack(radio);
+    mod.usePlayerStore.getState().setStreamTitle("Plugin title");
+    await mod.usePlayerStore.getState().playTrack({ ...radio, streamTitle: "ICY title" });
+    expect(mod.usePlayerStore.getState().streamTitleOverride).toBeNull();
+  });
+});

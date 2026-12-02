@@ -33,11 +33,12 @@ records API, event, sandbox, interpreter and UI gaps.
 - `plugin.register({name, type, version, description, permissions})` → `p`
 - `p:on(event, cb)`, `p:config(key)`, `p:publish(topic, payload, opts?)`,
   `p:bind(key, cb|desc, cb)`, `p:unbind(key)`, `p:command(name, cb)`
-- `cliamp.player` — read (`state`, `position`, `duration`, `volume`, `speed`,
-  `mono`, `repeat_mode`, `shuffle`, `eq_preset`, `eq_bands`) + control
-  (`next`, `prev`, `play_pause`, `stop`, `toggle_mono`, `set_volume`,
-  `set_speed`, `seek`, `set_eq_preset`, `set_eq_band`). **Control requires the
-  `control` permission** (enforced; a plugin without it gets a logged denial).
+- `cliamp.player` — read (`state`, `position`, `duration`, `stream_title`,
+  `volume`, `speed`, `mono`, `repeat_mode`, `shuffle`, `eq_preset`, `eq_bands`)
+  + control (`next`, `prev`, `play_pause`, `stop`, `toggle_mono`, `set_volume`,
+  `set_speed`, `seek`, `set_stream_title`, `set_eq_preset`, `set_eq_band`).
+  **Control requires the `control` permission** (enforced; a plugin without it
+  gets a logged denial).
 - `cliamp.track` — read (`title`, `artist`, `album`, `genre`, `path`, `year`,
   `track_number`, `duration_secs`, `is_stream`, `is_live`, `album_art_url`).
 - `cliamp.http.post/get`, `cliamp.json.encode/decode`,
@@ -48,10 +49,20 @@ records API, event, sandbox, interpreter and UI gaps.
 
 ### Events dispatched
 
-`app.start`, `track.change` (track table), `playback.state` (`{status}`),
-`track.scrobble`. The others cliamp defines (`player.seek`, `player.volume`,
-`player.eq`, `player.mode`, `queue.change`, `queue.end`, `app.quit`) are
-accepted by `p:on` but not currently fired by the web player.
+`app.start`, `track.change` (track table), `playback.state` (`{status,
+stream_title}`), `track.scrobble`. `playback.state` also fires when the effective
+stream title changes. The other events cliamp defines (`player.seek`,
+`player.volume`, `player.eq`, `player.mode`, `queue.change`, `queue.end`,
+`app.quit`) are accepted by `p:on` but not currently fired by the web player.
+
+On web, `cliamp.player.stream_title()` returns raw provider-supplied stream
+title metadata (or `""` when unavailable). `set_stream_title(title)` requires
+`permissions = {"control"}` and sets a display override on the current live
+stream only when raw metadata is absent; passing `""` clears the override.
+The override updates Now Playing, MediaSession, lyrics lookup, and
+`playback.state`, and is cleared when a different track starts. The browser
+port does not itself extract inline ICY metadata, so this API alone does not
+make stations report their current songs.
 
 ## Bundled plugins
 

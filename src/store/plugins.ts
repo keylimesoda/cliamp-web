@@ -33,6 +33,7 @@ interface PluginState {
 let initialized = false;
 let lastTrackPath: string | null = null;
 let lastState: string | null = null;
+let lastStreamTitle = "";
 
 function trackToLua(t: Track) {
   return toLua({
@@ -86,6 +87,7 @@ export const usePluginStore = create<PluginState>()((set, get) => ({
                 albumArtUrl: t.artUrl ?? "",
               }
             : null,
+          streamTitle: t?.streamTitle ?? "",
           state: s.state,
           position: s.position,
           duration: s.duration,
@@ -111,6 +113,7 @@ export const usePluginStore = create<PluginState>()((set, get) => ({
           case "set_volume": if (Number.isFinite(num0)) st.setVolume(num0); break;
           case "set_speed": if (Number.isFinite(num0)) st.setSpeed(num0); break;
           case "seek": if (Number.isFinite(num0)) st.seek(st.position + num0); break;
+          case "set_stream_title": st.setStreamTitle(str0); break;
           case "set_eq_preset": st.applyPreset(str0); break;
           case "set_eq_band": {
             const band = Math.floor(num0);
@@ -144,14 +147,21 @@ export const usePluginStore = create<PluginState>()((set, get) => ({
     const st0 = usePlayerStore.getState();
     lastTrackPath = st0.track?.path ?? null;
     lastState = st0.state;
+    lastStreamTitle = st0.track?.streamTitle?.trim()
+      ? st0.track.streamTitle
+      : st0.streamTitleOverride ?? "";
     usePlayerStore.subscribe((s) => {
       if (s.track && s.track.path !== lastTrackPath) {
         lastTrackPath = s.track.path;
         luaHost.dispatch("track.change", trackToLua(s.track));
       }
-      if (s.state !== lastState) {
+      const streamTitle = s.track?.streamTitle?.trim()
+        ? s.track.streamTitle
+        : s.streamTitleOverride ?? "";
+      if (s.state !== lastState || streamTitle !== lastStreamTitle) {
         lastState = s.state;
-        luaHost.dispatch("playback.state", toLua({ status: s.state }));
+        lastStreamTitle = streamTitle;
+        luaHost.dispatch("playback.state", toLua({ status: s.state, stream_title: streamTitle }));
       }
     });
 
