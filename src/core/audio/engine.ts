@@ -17,7 +17,7 @@
  * The AudioContext is created lazily on first play (user gesture) so the
  * PWA can start suspended and unlock on the first tap.
  */
-import { EQ_BANDS_HZ, EQ_Q, clampDb } from "../eq";
+import { EQ_BANDS_HZ, EQ_BYPASS_EPS, EQ_Q, clampDb } from "../eq";
 import { bandLevels, FFT_SIZE, Spectrum } from "../spectrum";
 import { isSpokenTrack } from "../listening";
 import type { PlaybackState, ResolvedSource, Track } from "../types";
@@ -49,6 +49,8 @@ export interface EngineSnapshot {
   state: PlaybackState;
   track: Track | null;
   volumeDb: number;
+  muted: boolean;
+  replayGainDb: number;
   speed: number;
   mono: boolean;
   eqGains: number[];
@@ -67,9 +69,14 @@ export class AudioEngine {
   private preloadAbort: AbortController | null = null;
   private resumeCleanup: (() => void) | null = null;
   private seekable = false;
-  private wsolaNode: AudioWorkletNode | null = null;
   private eqFilters: BiquadFilterNode[] = [];
+  private replayGainNode: GainNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private leftAnalyser: AnalyserNode | null = null;
+  private rightAnalyser: AnalyserNode | null = null;
+  private stereoBufL: Float32Array<ArrayBuffer> | null = null;
+  private stereoBufR: Float32Array<ArrayBuffer> | null = null;
+  private stereoLevels: [number, number] = [0, 0];
   private volumeGain: GainNode | null = null;
   private stereoOut: GainNode | null = null;
   private monoOut: GainNode | null = null;
@@ -87,6 +94,8 @@ export class AudioEngine {
   private track: Track | null = null;
   private state: PlaybackState = "stopped";
   private volumeDb = 0;
+  private muted = false;
+  private replayGainDb = 0;
   private speed = 1;
   private mono = false;
   private eqGains = new Array<number>(EQ_BANDS_HZ.length).fill(0);
@@ -155,21 +164,12 @@ export class AudioEngine {
       const ctx = new AudioContext({ latencyHint: "interactive" });
       this.ctx = ctx;
       void ctx.resume().catch(() => {});
-      try { await ctx.audioWorklet.addModule(new URL("worklets/wsola.js", document.baseURI).href); }
-      catch (e) { this.initPromise = null; this.ctx = null; void ctx.close?.().catch(() => {}); throw e; }
 
       const source = ctx.createMediaElementSource(this.processedElement);
       this.graphInput = ctx.createGain();
       source.connect(this.graphInput);
 
-      const chainIn = ctx.createGain();
-
-      const wsola = new AudioWorkletNode(ctx, "wsola");
-      this.wsolaNode = wsola;
-      this.graphInput.connect(wsola);
-      wsola.connect(chainIn);
-
-      let prev: AudioNode = chainIn;
+      let prev: AudioNode = this.graphInput;
       this.eqFilters = EQ_BANDS_HZ.map((f) => {
         const b = ctx.createBiquadFilter();
         b.type = "peaking";
@@ -181,17 +181,44 @@ export class AudioEngine {
         return b;
       });
 
+      const rg = ctx.createGain();
+      this.replayGainNode = rg;
+      rg.gain.value = dbToGain(this.replayGainDb);
+      prev.connect(rg);
+      prev = rg;
+
+      // Side-tap mono downmix analyser for spectrum & waveform visualizers,
+      // keeping the main signal path cleanly stereo.
+      const analyserMix = ctx.createGain();
+      analyserMix.channelCount = 1;
+      analyserMix.channelCountMode = "explicit";
+      analyserMix.channelInterpretation = "speakers";
       const analyser = ctx.createAnalyser();
       this.analyser = analyser;
       analyser.fftSize = FFT_SIZE;
-      analyser.channelCount = 1; // mono tap (auto downmix) for the visualizer
-      analyser.channelInterpretation = "discrete";
-      prev.connect(analyser);
+      prev.connect(analyserMix);
+      analyserMix.connect(analyser);
+
+      // Optional true L/R stereo tap for the Stereo visualizer.
+      if (typeof ctx.createChannelSplitter === "function") {
+        const splitter = ctx.createChannelSplitter(2);
+        const left = ctx.createAnalyser();
+        const right = ctx.createAnalyser();
+        left.fftSize = 512;
+        right.fftSize = 512;
+        prev.connect(splitter);
+        splitter.connect(left, 0);
+        splitter.connect(right, 1);
+        this.leftAnalyser = left;
+        this.rightAnalyser = right;
+        this.stereoBufL = new Float32Array(left.fftSize);
+        this.stereoBufR = new Float32Array(right.fftSize);
+      }
 
       const volume = ctx.createGain();
       this.volumeGain = volume;
-      volume.gain.value = dbToGain(this.volumeDb);
-      analyser.connect(volume);
+      volume.gain.value = this.muted ? 0 : dbToGain(this.volumeDb);
+      prev.connect(volume);
 
       const stereo = ctx.createGain();
       this.stereoOut = stereo;
@@ -219,7 +246,7 @@ export class AudioEngine {
 
       this.setEqGains(this.eqGains);
       this.setMono(this.mono);
-      this.applySpeedToWorklet();
+      this.applyPlaybackRate();
     })();
     return this.initPromise;
   }
@@ -238,7 +265,7 @@ export class AudioEngine {
       this.element.pause();
       this.resumeCleanup?.();
       this.track = track;
-      this.applySpeedToWorklet();
+      this.applyPlaybackRate();
       this.seekable = src.seekable === true;
       this.stopGapless();
       this.processedElement.pause();
@@ -265,10 +292,9 @@ export class AudioEngine {
     this.element.pause();
     this.resumeCleanup?.();
     this.track = track;
-    this.applySpeedToWorklet();
+    this.applyPlaybackRate();
     this.seekable = src.seekable === true;
     this.stopGapless();
-    this.resetWorklet();
     this.setState("stopped");
     await ctx.resume();
     if (generation !== this.loadGeneration) return;
@@ -508,6 +534,23 @@ export class AudioEngine {
     this.setState("paused");
   }
 
+  /** Stop playback, reset position, and clear active decoders/preloads. */
+  stop(): void {
+    this.loadGeneration++;
+    this.loading = false;
+    this.resumeCleanup?.();
+    this.softwareStop?.();
+    this.hlsStop?.();
+    this.stopGapless();
+    this.clearPreload();
+    this.element.pause();
+    try {
+      if (this.seekable && Number.isFinite(this.element.currentTime)) this.element.currentTime = 0;
+    } catch { /* ignore */ }
+    this.stereoLevels = [0, 0];
+    this.setState("stopped");
+  }
+
   /** Seek within the current (finite) source. */
   seek(sec: number): void {
     if (!this.track) return;
@@ -522,6 +565,7 @@ export class AudioEngine {
       this.gaplessSource = null;
       const s = this.ctx.createBufferSource();
       s.buffer = buffer;
+      if (s.playbackRate) s.playbackRate.value = this.speed;
       s.connect(this.graphInput!);
       s.onended = () => this.handleBufferEnd();
       s.start(0, Math.max(0, Math.min(sec, buffer.duration - 0.05)));
@@ -535,11 +579,28 @@ export class AudioEngine {
   }
   // ---- mixing ---------------------------------------------------------
 
+  private applyVolume(): void {
+    const gain = this.muted ? 0 : dbToGain(this.volumeDb);
+    if (this.volumeGain) this.volumeGain.gain.value = gain;
+    this.plainElement.volume = Math.min(1, gain);
+  }
+
   setVolumeDb(db: number): void {
     if (!Number.isFinite(db)) return;
     this.volumeDb = Math.min(VOLUME_MAX_DB, Math.max(VOLUME_MIN_DB, db));
-    if (this.volumeGain) this.volumeGain.gain.value = dbToGain(this.volumeDb);
-    this.plainElement.volume = Math.min(1, dbToGain(this.volumeDb));
+    this.applyVolume();
+    this.notify();
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.applyVolume();
+    this.notify();
+  }
+
+  setReplayGainDb(db: number): void {
+    this.replayGainDb = Number.isFinite(db) ? Math.max(-24, Math.min(18, db)) : 0;
+    if (this.replayGainNode) this.replayGainNode.gain.value = dbToGain(this.replayGainDb);
     this.notify();
   }
 
@@ -548,7 +609,8 @@ export class AudioEngine {
       this.eqGains[i] = clampDb(gains[i] ?? 0);
     }
     for (let i = 0; i < this.eqFilters.length; i++) {
-      this.eqFilters[i].gain.value = this.eqGains[i];
+      const g = this.eqGains[i];
+      this.eqFilters[i].gain.value = Math.abs(g) < EQ_BYPASS_EPS ? 0 : g;
     }
     this.notify();
   }
@@ -556,8 +618,7 @@ export class AudioEngine {
   setSpeed(ratio: number): void {
     if (!Number.isFinite(ratio)) return;
     this.speed = Math.min(SPEED_MAX, Math.max(SPEED_MIN, ratio));
-    this.applySpeedToWorklet();
-    this.plainElement.playbackRate = this.speed;
+    this.applyPlaybackRate();
     this.notify();
   }
 
@@ -658,7 +719,8 @@ export class AudioEngine {
     }
     const s = this.ctx!.createBufferSource();
     s.buffer = buf;
-    // Both media elements and decoded bridges share the speed/EQ pipeline.
+    if (s.playbackRate) s.playbackRate.value = this.speed;
+    // Both media elements and decoded bridges share the EQ/ReplayGain pipeline.
     this.seekable = true;
     s.connect(this.graphInput!);
     s.onended = () => this.handleBufferEnd();
@@ -669,22 +731,19 @@ export class AudioEngine {
     this.setState("playing");
   }
 
-  private resetWorklet(): void {
-    this.wsolaNode?.port.postMessage({ type: "reset" });
-  }
-
-  private applySpeedToWorklet(): void {
-    // A real-time media input cannot feed WSOLA faster than the media clock.
-    // Spoken audio uses the browser's pitch-preserving transport rate, keeping
-    // the clock, seeking, duration and track boundaries in source seconds.
-    const spoken = isSpokenTrack(this.track);
+  private applyPlaybackRate(): void {
+    // Use the browser's pitch-preserving media transport rate for all finite
+    // media so clock, seeking, duration, and stereo phase stay exact.
+    const rate = this.track?.live ? 1 : this.speed;
     this.processedElement.preservesPitch = true;
     this.plainElement.preservesPitch = true;
-    this.processedElement.defaultPlaybackRate = spoken ? this.speed : 1;
-    this.plainElement.defaultPlaybackRate = this.speed;
-    this.processedElement.playbackRate = spoken ? this.speed : 1;
-    this.plainElement.playbackRate = this.speed;
-    this.wsolaNode?.port.postMessage({ type: "speed", value: spoken ? 1 : this.speed });
+    this.processedElement.defaultPlaybackRate = rate;
+    this.plainElement.defaultPlaybackRate = rate;
+    this.processedElement.playbackRate = rate;
+    this.plainElement.playbackRate = rate;
+    if (this.gaplessSource?.playbackRate) {
+      this.gaplessSource.playbackRate.value = rate;
+    }
   }
 
   // ---- state / queries ------------------------------------------------
@@ -704,6 +763,8 @@ export class AudioEngine {
       state: this.state,
       track: this.track,
       volumeDb: this.volumeDb,
+      muted: this.muted,
+      replayGainDb: this.replayGainDb,
       speed: this.speed,
       mono: this.mono,
       eqGains: [...this.eqGains],
@@ -732,7 +793,7 @@ export class AudioEngine {
     }
     if (!this.ctx) return 0;
     if (this.gaplessSource) {
-      return this.gaplessOffset + (this.ctx.currentTime - this.gaplessStartedAt);
+      return this.gaplessOffset + (this.ctx.currentTime - this.gaplessStartedAt) * this.speed;
     }
     const t = this.element.currentTime;
     return Number.isFinite(t) ? t : 0;
@@ -763,25 +824,43 @@ export class AudioEngine {
     return this.sampleBuf;
   }
 
+  /** Real L/R RMS levels (0..1) from stereo channel splitter, or [0,0]. */
+  getStereoLevels(): [number, number] {
+    return this.stereoLevels;
+  }
+
   startTick(): void {
     if (this.tickTimer !== null || !this.ctx || !this.analyser) return;
+    const rms = (buf: Float32Array): number => {
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      return Math.min(1, Math.sqrt(sum / buf.length) * 2.5);
+    };
     this.tickTimer = window.setInterval(() => {
       const ctx = this.ctx!;
       if (this.state === "stopped") {
         this.spectrum.reset();
         this.bands.fill(0);
+        this.stereoLevels = [0, 0];
         if (this.sampleBuf) this.sampleBuf.fill(0);
         return;
       }
-      if (this.state === "playing" && ctx.state === "running") {
+      const dspLive = this.element !== this.plainElement || Boolean(this.gaplessSource) || Boolean(this.softwareStop);
+      if (this.state === "playing" && ctx.state === "running" && dspLive) {
         this.analyser!.getFloatTimeDomainData(this.sampleBuf!);
         const raw = bandLevels(this.sampleBuf!, ctx.sampleRate);
         const smooth = this.spectrum.push(raw);
         for (let i = 0; i < this.bands.length; i++) this.bands[i] = smooth[i];
+        if (this.leftAnalyser && this.rightAnalyser && this.stereoBufL && this.stereoBufR) {
+          this.leftAnalyser.getFloatTimeDomainData(this.stereoBufL);
+          this.rightAnalyser.getFloatTimeDomainData(this.stereoBufR);
+          this.stereoLevels = [rms(this.stereoBufL), rms(this.stereoBufR)];
+        }
       } else {
-        // Paused/buffering: feed silence so the display decays to rest.
+        // Paused/buffering or non-CORS plain playback: decay to rest.
         const smooth = this.spectrum.push(bandLevels(this.zeroBuf, ctx.sampleRate));
         for (let i = 0; i < this.bands.length; i++) this.bands[i] = smooth[i];
+        this.stereoLevels = [0, 0];
         if (this.sampleBuf) this.sampleBuf.fill(0);
       }
     }, 33);

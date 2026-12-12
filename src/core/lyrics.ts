@@ -14,60 +14,74 @@ export interface LyricsResult {
   source: "lrclib" | "none";
 }
 
-// LRC timestamp: [mm:ss.xx] or [mm:ss.xxx] (minutes >= 0, seconds 00-59).
-const LRC_TS = /\[(\d+):([0-5]\d)(?:\.(\d{1,3}))?\]/;
+// Anchored leading LRC timestamp: [mm:ss], [mm:ss.xx], or [mm:ss.xxx].
+const LEADING_TS = /^\[(\d+):([0-5]\d)(?:\.(\d{1,3}))?\]/;
+// Strict LRC ID tag: [ar:...], [ti:...], [al:...], [offset:...], [#...]
+const LRC_ID_TAG = /^\[[A-Za-z#]+:[^\]]*\]$/;
+// Query noise suffixes stripped to match upstream lyrics/lyrics.go cleanQuery.
+const NOISE_RE = /\s*(?:[\[(](?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)|lyrics?|audio|hd|hq|4k|remastered(?:\s*\d{4})?|explicit|clean|feat\.?[^)\]]*)[\])]|-\s*official\s*(?:music\s*)?(?:video|audio|lyric\s*video))\s*/gi;
 
 /** Parse LRC text into lines. Returns {synced, lines}. Plain text -> synced=false. */
 export function parseLRC(text: string): { synced: boolean; lines: LyricLine[] } {
   const out: LyricLine[] = [];
   let synced = false;
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    // collect all timestamps on the line (a line may carry several)
-    let m: RegExpExecArray | null;
-    let rest = line;
+  const rawLines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      out.push({ time: -1, text: "" });
+      continue;
+    }
+    // Collect ONLY leading timestamps so inline [mm:ss] in lyric text isn't misparsed.
     const times: number[] = [];
-    const re = new RegExp(LRC_TS.source, "g");
-    while ((m = re.exec(line)) !== null) {
+    let rest = trimmed;
+    while (true) {
+      const m = LEADING_TS.exec(rest);
+      if (!m) break;
       const min = parseInt(m[1], 10);
       const sec = parseInt(m[2], 10);
       const fracRaw = m[3] ?? "0";
       const frac = Number(`0.${fracRaw}`);
       times.push(min * 60 + sec + frac);
+      rest = rest.slice(m[0].length).trimStart();
     }
     if (times.length > 0) {
       synced = true;
-      // text is what remains after the last timestamp tag
-      const last = times.length;
-      rest = line.replace(new RegExp("^(?:\\s*" + LRC_TS.source + ")+"), "").trim();
-      for (let i = 0; i < last; i++) {
-        out.push({ time: times[i], text: rest });
+      const lyricText = rest.trim();
+      for (const time of times) {
+        out.push({ time, text: lyricText });
       }
     } else {
-      // meta tags like [offset:], [artist:] — skip
-      if (line.startsWith("[") && line.includes(":") && line.endsWith("]")) continue;
-      out.push({ time: -1, text: line });
+      if (LRC_ID_TAG.test(trimmed)) continue;
+      out.push({ time: -1, text: trimmed });
     }
   }
   if (synced) {
-    // Once timestamps exist, prose/metadata outside them is not a lyric cue.
     for (let i = out.length - 1; i >= 0; i--) if (out[i].time < 0) out.splice(i, 1);
     out.sort((a, b) => a.time - b.time);
+  } else {
+    // Trim leading/trailing blank stanza lines while preserving internal stanza breaks.
+    while (out.length > 0 && out[0].text === "") out.shift();
+    while (out.length > 0 && out[out.length - 1].text === "") out.pop();
   }
   return { synced, lines: out };
 }
 
-interface LyricsLookupOptions {
+export function cleanLyricsQuery(s: string): string {
+  return s.replace(NOISE_RE, " ").replace(/\s+/g, " ").trim();
+}
+
+export interface LyricsLookupOptions {
   /** Live station names are not reliably formatted as "Artist - Song". */
   live?: boolean;
   /** Local paths are filenames, not provider-supplied track metadata. */
   local?: boolean;
+  signal?: AbortSignal;
 }
 
 function buildQuery(artist?: string, title?: string, options: LyricsLookupOptions = {}): string {
-  const a = (artist ?? "").trim();
-  const t = (title ?? "").trim();
+  const a = cleanLyricsQuery(artist ?? "");
+  const t = cleanLyricsQuery(title ?? "");
   if (a) return t ? `${a} ${t}` : a;
   if (t && !options.live && !options.local) {
     const separator = t.indexOf(" - ");
@@ -80,8 +94,16 @@ function buildQuery(artist?: string, title?: string, options: LyricsLookupOption
   return t;
 }
 
-/** Look up lyrics on LRCLIB. Returns a result or source:"none" if not found. */
-export async function fetchLyrics(artist: string | undefined, title: string | undefined, options: LyricsLookupOptions = {}): Promise<LyricsResult> {
+/**
+ * Look up lyrics on LRCLIB.
+ * Returns `source: "none"` when no lyrics match, and throws on network/HTTP
+ * errors so the UI can distinguish lookup failures from not-found.
+ */
+export async function fetchLyrics(
+  artist: string | undefined,
+  title: string | undefined,
+  options: LyricsLookupOptions = {},
+): Promise<LyricsResult> {
   const q = buildQuery(artist, title, options);
   if (!q) return { synced: false, lines: [], source: "none" };
   const url = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
@@ -90,14 +112,9 @@ export async function fetchLyrics(artist: string | undefined, title: string | un
     syncedLyrics?: string;
     instrumental?: boolean;
   }
-  let data: LrcResult[];
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return { synced: false, lines: [], source: "none" };
-    data = (await res.json()) as LrcResult[];
-  } catch {
-    return { synced: false, lines: [], source: "none" };
-  }
+  const res = await fetch(url, options.signal ? { signal: options.signal } : undefined);
+  if (!res.ok) throw new Error(`LRCLIB HTTP ${res.status}`);
+  const data = (await res.json()) as LrcResult[];
   if (!Array.isArray(data) || data.length === 0) return { synced: false, lines: [], source: "none" };
   // prefer the first result with timestamped (synced) lyrics
   for (const r of data) {

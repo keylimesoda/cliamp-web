@@ -51,7 +51,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("audio engine regressions", () => {
-  it("uses native pitch-preserving speed for processed books and restores normal music timing", async () => {
+  it("uses native pitch-preserving speed for both books and music without a worklet", async () => {
     const engine = new AudioEngine();
     await engine.load({ ...track("book"), provider: "audiobookshelf" }, source("book.wav"));
     engine.setSpeed(2);
@@ -59,7 +59,9 @@ describe("audio engine regressions", () => {
     FakeAudio.all[0].currentTime = 45; expect(engine.getPosition()).toBe(45);
     engine.seek(75); expect(engine.getPosition()).toBe(75);
     await engine.load(track("music"), source("music.wav"));
+    expect(FakeAudio.all[0]).toMatchObject({ playbackRate: 2, defaultPlaybackRate: 2, preservesPitch: true });
     engine.setSpeed(1); expect(FakeAudio.all[0].playbackRate).toBe(1);
+    expect(Context.current.audioWorklet.addModule).not.toHaveBeenCalled();
   });
   it("keeps direct podcast speed on subsequent episode loads", async () => {
     const engine = new AudioEngine(); engine.setSpeed(1.5);
@@ -107,9 +109,15 @@ describe("audio engine regressions", () => {
     expect(onError).toHaveBeenCalledWith("Live stream ended");
     expect(onTrackEnd).not.toHaveBeenCalled();
   });
-  it("loads the worklet beneath the deployment subpath", async () => {
-    const engine = new AudioEngine(); await engine.init();
-    expect(Context.current.audioWorklet.addModule).toHaveBeenCalledWith("https://example.test/cliamp-web/worklets/wsola.js");
+  it("supports stop, mute, and ReplayGain attenuation without loading a worklet", async () => {
+    const engine = new AudioEngine();
+    await engine.load(track("a"), source("a"));
+    engine.setMuted(true);
+    expect(engine.snapshot().muted).toBe(true);
+    engine.setReplayGainDb(-6);
+    expect(engine.snapshot().replayGainDb).toBe(-6);
+    engine.stop();
+    expect(engine.snapshot().state).toBe("stopped");
   });
   it("plays non-CORS streams on an element outside the Web Audio graph", async () => {
     const engine = new AudioEngine();

@@ -18,6 +18,7 @@ export default function ServersScreen() {
   const [editing, setEditing] = useState<AvailableServerId | null>(null);
   const [browse, setBrowse] = useState<AvailableServerId | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState<AvailableServerId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<ServerConfig>({ url: "", user: "", password: "" });
 
@@ -127,7 +128,31 @@ export default function ServersScreen() {
                   </span>
                   <span className="title">{s.name}</span>
                   <span className="dur">{configured ? "configured" : "setup"}</span>
-                  {configured && <button aria-label={`Edit ${s.name}`} onClick={(e) => { e.stopPropagation(); open(s.id); }}>Edit</button>}
+                  {configured && (
+                    <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" aria-label={`Edit ${s.name}`} onClick={() => open(s.id)}>Edit</button>
+                      {confirmDisconnect === s.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-danger"
+                            aria-label={`Confirm disconnect ${s.name}`}
+                            onClick={() => {
+                              servers.removeConfig(s.id);
+                              setConfirmDisconnect(null);
+                            }}
+                          >
+                            Remove
+                          </button>
+                          <button type="button" onClick={() => setConfirmDisconnect(null)}>Cancel</button>
+                        </>
+                      ) : (
+                        <button type="button" aria-label={`Disconnect ${s.name}`} onClick={() => setConfirmDisconnect(s.id)}>
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

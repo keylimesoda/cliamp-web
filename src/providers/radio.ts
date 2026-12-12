@@ -109,24 +109,25 @@ export const radioProvider: Provider = {
   async resolveSource(track: Track): Promise<ResolvedSource> {
     // Use the directory's secure destination for HTTP redirects and playlists.
     // Keep the listed path as the station identity for favorites and history.
+    const seekable = !track.live && !track.stream;
     const resolved = track.providerMeta?.resolvedUrl;
-    if (track.path === FLASHBACK) return { url: FLASHBACK_HTTPS, seekable: false };
-    if (/^http:\/\//i.test(track.path) && typeof resolved === "string") {
+    if (track.path === FLASHBACK) return { url: FLASHBACK_HTTPS, seekable };
+    if (typeof resolved === "string" && resolved) {
       try {
         const url = new URL(resolved);
-        if (url.username || url.password) return { url: track.path, seekable: false };
+        if (url.username || url.password) return { url: track.path, seekable };
         if (url.protocol === "https:") {
-          return { url: url.href, seekable: false };
+          return { url: url.href, seekable };
         }
         // For old playlist and redirect links, try HTTPS at the actual audio
         // endpoint. Upgrading the catalog URL alone can land on a playlist.
-        if (url.protocol === "http:" && url.href !== new URL(track.path).href) {
+        if (/^http:\/\//i.test(track.path) && url.protocol === "http:" && url.href !== new URL(track.path).href) {
           url.protocol = "https:";
-          return { url: url.href, seekable: false };
+          return { url: url.href, seekable };
         }
       } catch { /* The directory can supply an empty or malformed URL. */ }
     }
-    return { url: track.path, seekable: false };
+    return { url: track.path, seekable };
   },
 };
 

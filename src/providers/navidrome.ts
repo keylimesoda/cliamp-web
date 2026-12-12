@@ -8,6 +8,7 @@
  * /rest/stream URL with fresh query auth.
  */
 import { md5Hex } from "../core/md5";
+import { registerArtworkResolver } from "../core/artwork";
 import type { Provider, ResolvedSource, Track } from "../core/types";
 import { useServers, type ServerConfig } from "../store/servers";
 import { registerProvider } from "./registry";
@@ -71,6 +72,12 @@ function coverUrl(coverArtId: string): string {
   return `${c.url.replace(/\/$/, "")}/rest/getCoverArt?${q.toString()}`;
 }
 
+registerArtworkResolver("navidrome-art", (ref) => {
+  const coverArtId = decodeURIComponent(ref.slice("navidrome-art://".length));
+  if (!coverArtId) return undefined;
+  try { return coverUrl(coverArtId); } catch { return undefined; }
+});
+
 function songToTrack(s: SSong): Track {
   return {
     path: `navidrome://song/${s.id}`,
@@ -81,7 +88,7 @@ function songToTrack(s: SSong): Track {
     year: s.year,
     trackNumber: s.track,
     durationSecs: s.duration ? Math.round(s.duration) : undefined,
-    artUrl: s.coverArt ? coverUrl(s.coverArt) : undefined,
+    artUrl: s.coverArt ? `navidrome-art://${encodeURIComponent(s.coverArt)}` : undefined,
     provider: "navidrome",
     rating: s.userRating ?? 0,
     providerMeta: { songId: s.id, albumId: s.albumId, artistId: s.artistId },

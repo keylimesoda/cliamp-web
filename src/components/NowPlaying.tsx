@@ -93,7 +93,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
             <span className="name dim">[{sourceName(s.track)}]</span>
           ) : (
             <>
-              <span className="glyph nf-icon" aria-hidden>{"\\uf001"}</span>
+              <span className="glyph nf-icon" aria-hidden>{"\uf001"}</span>
               <span className="name">{trackName(s.track, s.streamTitleOverride)}</span>
             </>
           )}
@@ -122,6 +122,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
                 setScrubPos(null);
               }}
               onScrub={(r) => setScrubPos(r * s.duration)}
+              onCancel={() => setScrubPos(null)}
               label="Seek"
             />
           ) : (
@@ -194,6 +195,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
               setScrubPos(null);
             }}
             onScrub={(r) => setScrubPos(r * s.duration)}
+            onCancel={() => setScrubPos(null)}
             label="Seek"
           />
         ) : (
@@ -333,7 +335,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
             <span className="status-row is-error" role="alert">{s.error}</span>
             <button onClick={() => void s.retry()}>Retry</button>
             {s.track?.live && s.track.provider === "radio" && /^http:\/\//i.test(s.track.path) && (
-              <a href={s.track.path} target="_blank" rel="noopener noreferrer">Open stream</a>
+              <a className="btn-link" href={s.track.path} target="_blank" rel="noopener noreferrer">Open stream</a>
             )}
           </div>
         ) : (

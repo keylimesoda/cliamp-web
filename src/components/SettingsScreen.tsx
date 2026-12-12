@@ -91,7 +91,7 @@ export default function SettingsScreen() {
         <div className="panel" style={{ padding: "0.4rem", maxHeight: "38%", overflowY: "auto" }}>
           <div className="screen-label" style={{ marginBottom: "0.2rem" }}>Log</div>
           {logs.length === 0 ? (
-            <div className="dim" style={{ fontFamily: "var(--mono)" }}>— no log output —</div>
+            <div className="dim" style={{ fontFamily: "var(--font-mono)" }}>— no log output —</div>
           ) : (
             logs.map((line, i) => (
               <div key={i} className="dim" style={{ fontFamily: "inherit", whiteSpace: "pre-wrap" }}>

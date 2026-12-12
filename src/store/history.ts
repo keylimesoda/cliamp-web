@@ -6,6 +6,7 @@
  * 5 minutes update the top entry instead of adding another. FIFO cap 200.
  */
 import { create } from "zustand";
+import { scrubTrackSecrets } from "../core/artwork";
 import type { Track } from "../core/types";
 
 const KEY = "cliamp-web:history";
@@ -28,7 +29,9 @@ function read(): HistoryEntry[] {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? parsed.map((e: HistoryEntry) => (e?.track ? { ...e, track: scrubTrackSecrets(e.track) } : e))
+      : [];
   } catch {
     return [];
   }
@@ -64,7 +67,7 @@ export const useHistoryStore = create<HistoryState>((set) => ({
       const top = entries[0];
       // consecutive same-track within 5 min -> refresh top timestamp
       if (top && top.path === t.path && now - top.playedAt < DEDUPE_MS) {
-        top.playedAt = now;
+        entries[0] = { ...top, playedAt: now };
         write(entries);
         return { entries };
       }
@@ -76,7 +79,7 @@ export const useHistoryStore = create<HistoryState>((set) => ({
         album: t.album ?? "",
         year: t.year,
         durationSecs: t.durationSecs,
-        track: t,
+        track: scrubTrackSecrets(t),
       });
       if (entries.length > CAP) entries.length = CAP;
       write(entries);

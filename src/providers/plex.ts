@@ -5,6 +5,7 @@
  * (no transcoding). Cross-origin requires the server to allow the PWA origin.
  */
 import type { Provider, ResolvedSource, Track } from "../core/types";
+import { registerArtworkResolver } from "../core/artwork";
 import { useServers, type ServerConfig } from "../store/servers";
 import { registerProvider } from "./registry";
 import { connectPlexServer, plexUrl } from "./plexConnection";
@@ -81,10 +82,27 @@ export const plexProvider: Provider = {
     const partKey = track.providerMeta?.partKey;
     if (typeof partKey !== "string" || !partKey) throw new Error("no part key");
     const connected = await reconnect(config);
-    return { url: plexUrl(connected.url, partKey, connected.token!), seekable: true };
+    const sep = partKey.includes("?") ? "&" : "?";
+    return { url: plexUrl(connected.url, `${partKey}${sep}download=1`, connected.token!), seekable: true };
   },
 };
 registerProvider(plexProvider);
+registerArtworkResolver("plex-art", (ref) => {
+  const rest = ref.slice("plex-art://".length);
+  const slash = rest.indexOf("/");
+  if (slash === -1) return undefined;
+  const serverId = decodeURIComponent(rest.slice(0, slash));
+  const thumb = decodeURIComponent(rest.slice(slash + 1));
+  const c = useServers.getState().getConfig("plex");
+  if (!c?.url || !c.token || !thumb) return undefined;
+  if (serverId && c.serverId && serverId !== c.serverId) return undefined;
+  try { return plexUrl(c.url.replace(/\/$/, ""), thumb, c.token); } catch { return undefined; }
+});
+
+function plexArtRef(thumb: string | undefined): string | undefined {
+  if (!thumb) return undefined;
+  return `plex-art://${encodeURIComponent(cfg().serverId || "")}/${encodeURIComponent(thumb)}`;
+}
 
 function plexTrack(t: PlexTrack): Track {
   const partKey = t.Media?.[0]?.Part?.[0]?.key;
@@ -94,7 +112,7 @@ function plexTrack(t: PlexTrack): Track {
     artist: t.grandparentTitle ?? t.artist,
     album: t.parentTitle ?? t.album,
     year: Number(t.year || t.parentYear) || undefined,
-    artUrl: t.thumb || t.parentThumb ? plexUrl(base(), (t.thumb || t.parentThumb)!, cfg().token!) : undefined,
+    artUrl: plexArtRef(t.thumb || t.parentThumb),
     trackNumber: t.index,
     durationSecs: t.duration ? Math.round(t.duration / 1000) : undefined,
     provider: "plex",
@@ -134,7 +152,11 @@ export const plexBrowse = {
     return (data.MediaContainer?.Metadata ?? []).map(plexTrack);
   },
   async search(query: string): Promise<Track[]> {
-    const data = await plexGet<PlexContainer<PlexTrack>>(`library/search?query=${encodeURIComponent(query)}&type=10`);
-    return (data.MediaContainer?.Metadata ?? []).map(plexTrack);
+    const data = await plexGet<{ MediaContainer?: { Hub?: { type?: string; Metadata?: PlexTrack[] }[]; Metadata?: PlexTrack[] } }>(
+      `hubs/search?query=${encodeURIComponent(query)}&limit=100`,
+    );
+    const trackHub = data.MediaContainer?.Hub?.find((h) => h.type === "track");
+    const items = trackHub?.Metadata ?? data.MediaContainer?.Metadata ?? [];
+    return items.map(plexTrack);
   },
 };

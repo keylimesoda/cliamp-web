@@ -19,6 +19,7 @@ import {
   updateMediaSession,
   type MediaSessionHandlers,
 } from "../core/audio/mediasession";
+import { resolveArtworkUrl, scrubTrackSecrets } from "../core/artwork";
 import { clampDb, EQ_BANDS_HZ, EQ_PRESET_CYCLE, presetGains } from "../core/eq";
 import { Playlist } from "../core/playlist";
 import { readPlaybackSession, type PlaybackSession } from "../core/session";
@@ -119,7 +120,7 @@ function connectionFailed(message: string): void {
   if (!wantsPlayback) return;
   const s = usePlayerStore.getState();
   const activePosition = engine?.snapshot().track?.path === s.track?.path ? engine?.getPosition() : s.position;
-  recoveryPosition = s.track?.live ? 0 : activePosition || recoveryPosition;
+  recoveryPosition = s.track?.live ? 0 : (activePosition !== undefined && Number.isFinite(activePosition) ? activePosition : recoveryPosition);
   stableSince = Date.now();
   recovery.request(message);
 }
@@ -209,10 +210,11 @@ function persistSession(): void {
   const active = !transitioning && s.state !== "stopped" && eng?.snapshot().track?.path === track?.path;
   const position = active ? eng!.getPosition() : s.position;
   const duration = active ? eng!.getDuration() : s.duration || track?.durationSecs || 0;
+  const plState = playlist.exportState();
   const saved = writeJson(SESSION_KEY, {
     version: 1,
-    playlist: playlist.exportState(),
-    track,
+    playlist: { ...plState, tracks: plState.tracks.map(scrubTrackSecrets) },
+    track: track ? scrubTrackSecrets(track) : null,
     position: !track || track.live || track.stream || !Number.isFinite(position) ? 0 : Math.max(0, position),
     duration: Number.isFinite(duration) ? Math.max(0, duration) : 0,
     at: Date.now(),
@@ -235,6 +237,8 @@ export interface PlayerState {
   seekable: boolean;
   // settings
   volumeDb: number;
+  muted: boolean;
+  replayGainDb: number;
   speed: number;
   spokenSpeed: number;
   mono: boolean;
@@ -272,12 +276,15 @@ export interface PlayerState {
   undoPlaylist: () => void;
   play: () => Promise<void>;
   pause: () => void;
+  stop: () => void;
   toggle: () => Promise<void>;
   seek: (sec: number) => void;
   seekRelative: (seconds: number) => void;
   next: () => Promise<void>;
   prev: () => Promise<void>;
   setVolume: (db: number) => void;
+  setMuted: (muted: boolean) => void;
+  setReplayGainDb: (db: number) => void;
   setSpeed: (s: number) => void;
   setMono: (on: boolean) => void;
   setEqGains: (gains: number[]) => void;
@@ -329,6 +336,7 @@ function syncMediaSession(): void {
   const handlers: MediaSessionHandlers = {
     play: () => void usePlayerStore.getState().play(),
     pause: () => usePlayerStore.getState().pause(),
+    stop: () => usePlayerStore.getState().stop(),
     next: () => void usePlayerStore.getState().next(),
     prev: () => void usePlayerStore.getState().prev(),
   };
@@ -337,10 +345,15 @@ function syncMediaSession(): void {
     handlers.seekBackward = () => usePlayerStore.getState().seekRelative(isSpokenTrack(s.track) ? -15 : -10);
     handlers.seekTo = (t: number) => usePlayerStore.getState().seek(t);
   }
-  const mediaTrack = s.track && s.streamTitleOverride && !s.track.streamTitle?.trim()
-    ? { ...s.track, streamTitle: s.streamTitleOverride }
-    : s.track;
-  updateMediaSession(mediaTrack, s.state, handlers);
+  const mediaTrack = {
+    ...s.track,
+    artUrl: resolveArtworkUrl(s.track.artUrl),
+    ...(s.streamTitleOverride && !s.track.streamTitle?.trim() ? { streamTitle: s.streamTitleOverride } : {}),
+  };
+  const posState = s.seekable && s.duration > 0
+    ? { duration: s.duration, playbackRate: s.track.live ? 1 : s.speed, position: s.position }
+    : null;
+  updateMediaSession(mediaTrack, s.state, handlers, posState);
 }
 
 function startPositionPolling(): void {
@@ -476,6 +489,8 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   duration: 0,
   seekable: false,
   volumeDb: 0,
+  muted: false,
+  replayGainDb: 0,
   speed: 1,
   spokenSpeed: 1,
   mono: false,
@@ -529,6 +544,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     });
     let previousEngineState: PlaybackState = "stopped";
     engine.subscribe((s) => {
+      const stateChanged = s.state !== previousEngineState;
       const becamePaused = s.state === "paused" && previousEngineState !== "paused";
       previousEngineState = s.state;
       const externalPause = becamePaused && wantsPlayback && !transitioning;
@@ -537,11 +553,14 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
         state: s.state,
         track: s.track ?? get().track,
         volumeDb: s.volumeDb,
+        muted: s.muted,
+        replayGainDb: s.replayGainDb,
         speed: s.speed,
         mono: s.mono,
         eqGains: s.eqGains,
         dspAvailable: s.dspAvailable,
       });
+      if (stateChanged) syncMediaSession();
       if (externalPause) persistSession();
     });
 
@@ -670,7 +689,10 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     recovery.start();
     lastAdvanceAt = stableSince = Date.now();
     if (eng.snapshot().track) {
-      try { await deadline(eng.play()); } catch (e) {
+      try {
+        await deadline(eng.play());
+        syncMediaSession();
+      } catch (e) {
         if (e instanceof DOMException && e.name === "NotAllowedError") { wantsPlayback = false; recovery.stop(); set({ error: "Tap Play to start audio" }); }
         else connectionFailed(e instanceof Error ? e.message : "Playback failed");
       }
@@ -696,6 +718,19 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     ++playGeneration;
     engine?.pause();
     set({ state: "paused" });
+    syncMediaSession();
+    persistSession();
+  },
+
+  stop() {
+    saveProgress();
+    wantsPlayback = false;
+    recovery.stop();
+    transitioning = false;
+    ++playGeneration;
+    engine?.stop();
+    set({ state: "stopped", position: 0, streamTitleOverride: null });
+    clearMediaSession();
     persistSession();
   },
 
@@ -713,6 +748,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     lastAdvanceAt = Date.now();
     void armNextGapless();
     set({ position: sec });
+    syncMediaSession();
     persistSession();
   },
 
@@ -748,6 +784,12 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   setVolume(db) {
     engine?.setVolumeDb(db);
     persistSettings();
+  },
+  setMuted(muted) {
+    engine?.setMuted(muted);
+  },
+  setReplayGainDb(db) {
+    engine?.setReplayGainDb(db);
   },
   setSpeed(s) {
     if (!Number.isFinite(s)) return;
