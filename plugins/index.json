@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "auto-eq",
+      "file": "plugins/auto-eq.wasm",
+      "size": 3274452,
+      "sha256": "63b79ffaa1158b0382841ce25cde3805d395370532a2deef15a2e73b275fb3ad",
+      "manifest": {
+        "abi": 1,
+        "id": "auto-eq",
+        "description": "Select an EQ preset by genre",
+        "version": "1.0.0",
+        "permissions": [
+          "control"
+        ],
+        "events": [
+          "track.change"
+        ]
+      }
+    },
+    {
+      "id": "now-playing",
+      "file": "plugins/now-playing.wasm",
+      "size": 3259853,
+      "sha256": "66d754a87bb9ad0c9f9ac0fec28b14becbd61090e5daa73441bf5069108e5fa8",
+      "manifest": {
+        "abi": 1,
+        "id": "now-playing",
+        "version": "1.1.0",
+        "description": "Show desktop notifications and write the current song to a status file.",
+        "permissions": [
+          "fs",
+          "notify"
+        ],
+        "events": [
+          "track.change",
+          "playback.state",
+          "app.quit"
+        ],
+        "fields": [
+          {
+            "key": "path",
+            "label": "Status file"
+          }
+        ]
+      },
+      "setup": {
+        "fields": {
+          "path": {
+            "default": "/tmp/cliamp-now-playing",
+            "help": "Use a path in a permitted directory that your status bar can read."
+          }
+        },
+        "next": "Start playback. The file contains the current artist and title."
+      }
+    },
+    {
+      "id": "status-messages",
+      "file": "plugins/status-messages.wasm",
+      "size": 3259682,
+      "sha256": "fcf198f614376e84ca74195637b38f660a03873c76b17266dc6215cc23c41a2e",
+      "manifest": {
+        "abi": 1,
+        "id": "status-messages",
+        "version": "1.0.0",
+        "events": [
+          "app.start",
+          "track.change",
+          "playback.state",
+          "track.scrobble"
+        ]
+      }
+    },
+    {
+      "id": "webhook",
+      "file": "plugins/webhook.wasm",
+      "size": 3258254,
+      "sha256": "0b93c01d3574283934b9f211ed249dee36666a6db339f3bff29bd4708e615a71",
+      "manifest": {
+        "abi": 1,
+        "id": "webhook",
+        "version": "1.0.0",
+        "permissions": [
+          "http"
+        ],
+        "events": [
+          "track.change"
+        ],
+        "fields": [
+          {
+            "key": "url",
+            "label": "Webhook URL"
+          }
+        ]
+      },
+      "setup": {
+        "intro": "Send the track title and artist to an HTTP endpoint when a song starts.",
+        "fields": {
+          "url": {
+            "required": true,
+            "help": "Enter the HTTPS endpoint that accepts your JSON payload."
+          }
+        },
+        "next": "Play a track and check the webhook receiver."
+      }
+    },
+    {
+      "id": "spectrum",
+      "file": "plugins/spectrum.wasm",
+      "size": 66463,
+      "sha256": "4a354367574a2f0de5e1e29c19da8decce1b140baba0fe57f15e263e507b0fda",
+      "manifest": {
+        "abi": 1,
+        "id": "spectrum",
+        "name": "Prism",
+        "version": "1.0.0",
+        "visualizer": true,
+        "bands": 64,
+        "commands": [
+          "ping"
+        ]
+      }
+    },
+    {
+      "id": "audiobookshelf",
+      "file": "plugins/audiobookshelf.wasm",
+      "size": 10931487,
+      "sha256": "32bf7271cbf820f790b69a5c798ae75e2185dd3b6e1145f585e39ed1e3e9cbca",
+      "manifest": {
+        "abi": 1,
+        "id": "audiobookshelf",
+        "name": "Audiobookshelf",
+        "version": "1.1.0",
+        "description": "Resume books and podcasts on your Audiobookshelf server.",
+        "permissions": [
+          "provider",
+          "http",
+          "credentials"
+        ],
+        "commands": [
+          "check"
+        ],
+        "provider": {
+          "features": [
+            "search",
+            "artists",
+            "albums",
+            "refresh",
+            "progress",
+            "position",
+            "resume",
+            "resolve"
+          ],
+          "labels": [
+            "Author",
+            "Book"
+          ],
+          "album_sort": [
+            {
+              "id": "title",
+              "name": "By Title"
+            },
+            {
+              "id": "addedAt",
+              "name": "Recently Added"
+            },
+            {
+              "id": "author",
+              "name": "By Author"
+            }
+          ]
+        },
+        "fields": [
+          {
+            "key": "url",
+            "label": "Server URL"
+          },
+          {
+            "key": "token",
+            "label": "API token",
+            "secret": true
+          },
+          {
+            "key": "user",
+            "label": "Username"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "secret": true
+          },
+          {
+            "key": "libraries",
+            "label": "Libraries"
+          }
+        ]
+      },
+      "setup": {
+        "intro": "Resume books and podcasts on your Audiobookshelf server.",
+        "needs": [
+          "Server URL",
+          "An API token or a username and password"
+        ],
+        "next": "For a private server, list its IP and port in [plugins] allowed_private_addresses.",
+        "fields": {
+          "url": {
+            "help": "Include the scheme and port, for example http://192.168.1.20:13378.",
+            "required": true
+          },
+          "token": {
+            "help": "Use a token or leave this blank and fill in the next two fields."
+          },
+          "user": {
+            "help": "Required when you do not use a token.",
+            "required_unless": "token"
+          },
+          "password": {
+            "help": "Use the password for this server account.",
+            "required_unless": "token"
+          },
+          "libraries": {
+            "help": "Optional. Separate library names with commas. Leave blank for all libraries."
+          }
+        },
+        "shortcut": "B"
+      }
+    },
+    {
+      "id": "lyrion",
+      "file": "plugins/lyrion.wasm",
+      "size": 10779091,
+      "sha256": "bbe8d5d9359379bcb5ee448aedbb6d2e5c9f1ce9836e8e7c1cf43e2e7e60482b",
+      "manifest": {
+        "abi": 1,
+        "id": "lyrion",
+        "name": "Lyrion",
+        "version": "1.1.0",
+        "description": "Browse and play the music on a Lyrion Music Server.",
+        "permissions": [
+          "provider",
+          "http",
+          "credentials"
+        ],
+        "commands": [
+          "check"
+        ],
+        "provider": {
+          "features": [
+            "search",
+            "artists",
+            "albums",
+            "resolve"
+          ],
+          "legacy_prefix": "lyrion://track/",
+          "album_sort": [
+            {
+              "id": "album",
+              "name": "By Name"
+            },
+            {
+              "id": "new",
+              "name": "Recently Added"
+            }
+          ]
+        },
+        "fields": [
+          {
+            "key": "url",
+            "label": "Server URL"
+          },
+          {
+            "key": "user",
+            "label": "Username"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "secret": true
+          },
+          {
+            "key": "show_unplayable",
+            "label": "Show unavailable tracks"
+          }
+        ]
+      },
+      "setup": {
+        "intro": "Browse and play the music on a Lyrion Music Server.",
+        "needs": [
+          "Lyrion server URL",
+          "Account details if your server requires them"
+        ],
+        "next": "For a private server, list its IP and port in [plugins] allowed_private_addresses.",
+        "fields": {
+          "url": {
+            "help": "Include the scheme and port, for example http://192.168.1.20:9000.",
+            "required": true
+          },
+          "user": {
+            "help": "Optional. Leave blank if your server allows anonymous access."
+          },
+          "password": {
+            "help": "Optional. Use your Lyrion account password."
+          },
+          "show_unplayable": {
+            "help": "Include entries from server plugins that cannot stream audio to cliamp.",
+            "default": "false",
+            "choices": [
+              "false",
+              "true"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
