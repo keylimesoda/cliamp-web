@@ -87,6 +87,22 @@ describe("Playlist", () => {
     const p = new Playlist(); p.setShuffle("on");
     expect(p.currentIndex).toBe(-1); expect(p.currentTrack).toBeUndefined();
   });
+  it("breaks out of Repeat-One on explicit skip() while auto next() repeats", () => {
+    const p = new Playlist(); p.load(tracks(3), 0);
+    p.setRepeat("one");
+    expect(p.next()).toBe(true);
+    expect(p.currentTrack?.path).toBe("t0");
+    expect(p.skip()).toBe(true);
+    expect(p.currentTrack?.path).toBe("t1");
+  });
+  it("plays a queued-next track once when it is already upcoming in play order", () => {
+    const p = new Playlist(); p.load(tracks(3), 0);
+    p.queueToggle(1); // queue t1, which is already next after t0
+    expect(p.next()).toBe(true);
+    expect(p.currentTrack?.path).toBe("t1");
+    expect(p.next()).toBe(true);
+    expect(p.currentTrack?.path).toBe("t2");
+  });
   it("loads and navigates sequentially", () => {
     const p = new Playlist();
     p.load(tracks(3));

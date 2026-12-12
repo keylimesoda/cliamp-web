@@ -344,7 +344,9 @@ export class AudioEngine {
             try {
               await this.playSoftwareAudio(async (signal, output) => {
                 const { decodeAacStream } = await import("./aac-stream");
-                await decodeAacStream(url.href, signal, output, httpFallback);
+                await decodeAacStream(url.href, signal, output, httpFallback, (streamTitle) => {
+                  if (generation === this.loadGeneration) this.updateTrack(track.path, { streamTitle });
+                });
               });
             }
             catch (error) {

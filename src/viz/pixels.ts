@@ -1,12 +1,15 @@
 import type { VizFrame } from "./types";
 
 const BITS = [1, 8, 2, 16, 4, 32, 64, 128];
+const BRAILLE_LUT: string[] = Array.from({ length: 256 }, (_, m) => (m === 0 ? " " : String.fromCharCode(0x2800 + m)));
 
 /** Colored 2×4 subcell grid. Tag zero is transparent. */
 export class Pixels {
   readonly width: number;
   readonly height: number;
   readonly tags: Uint8Array;
+  private counts = new Uint8Array(16);
+
   constructor(readonly cols: number, readonly rows: number) {
     this.width = cols * 2;
     this.height = rows * 4;
@@ -30,22 +33,37 @@ export class Pixels {
   }
   fill(x: number, y: number, r: number, tag: number): void { this.disc(x, y, r, () => tag); }
   frame(palette: readonly string[]): VizFrame {
-    const rows: string[] = [], cells: string[][] = [];
+    if (this.counts.length < palette.length) {
+      this.counts = new Uint8Array(palette.length);
+    }
+    const counts = this.counts;
+    const rows: string[] = [];
+    const cells: string[][] = [];
     for (let row = 0; row < this.rows; row++) {
       let text = "";
       const colors: string[] = [];
       for (let col = 0; col < this.cols; col++) {
-        let mask = 0, tag = 0;
-        const counts = new Uint8Array(palette.length);
-        for (let y = 0; y < 4; y++) for (let x = 0; x < 2; x++) {
-          const t = this.tags[(row * 4 + y) * this.width + col * 2 + x];
-          if (t) { mask |= BITS[y * 2 + x]; counts[t]++; }
+        let mask = 0;
+        let tag = 0;
+        counts.fill(0, 0, palette.length);
+        for (let y = 0; y < 4; y++) {
+          const rowOff = (row * 4 + y) * this.width + col * 2;
+          for (let x = 0; x < 2; x++) {
+            const t = this.tags[rowOff + x];
+            if (t) {
+              mask |= BITS[y * 2 + x];
+              if (t < palette.length) counts[t]++;
+            }
+          }
         }
-        for (let t = 1; t < counts.length; t++) if (counts[t] > (counts[tag] ?? 0)) tag = t;
-        text += mask ? String.fromCharCode(0x2800 + mask) : " ";
+        for (let t = 1; t < palette.length; t++) {
+          if (counts[t] > (counts[tag] ?? 0)) tag = t;
+        }
+        text += BRAILLE_LUT[mask];
         colors.push(palette[tag] ?? "text");
       }
-      rows.push(text); cells.push(colors);
+      rows.push(text);
+      cells.push(colors);
     }
     return { rows, cells };
   }

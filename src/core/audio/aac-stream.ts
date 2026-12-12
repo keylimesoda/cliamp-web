@@ -22,20 +22,54 @@ function loadWrapper(): Promise<Wrapper> {
   }).catch((error) => { wrapper = undefined; throw error; });
 }
 
-function stripIcyMetadata(interval: number): TransformStream<Uint8Array, Uint8Array> {
+const icyDecoder = new TextDecoder("utf-8", { fatal: false });
+const IHEART_TAIL_RE = /\s*-\s*text="[^"]*".*$/i;
+
+/** Parse ICY StreamTitle='...'; and clean iHeartRadio cart-record suffixes. */
+export function parseIcyStreamTitle(block: Uint8Array): string | null {
+  const raw = icyDecoder.decode(block).replace(/\0+$/, "");
+  const m = raw.match(/StreamTitle='([\s\S]*?)';/);
+  if (!m) return null;
+  let title = m[1].trim();
+  if (!title) return null;
+  // Clean iHeartRadio cart metadata (`Artist - Song - text="..." song_spot="M"`).
+  if (title.includes('song_spot="') || title.includes('text="')) {
+    const cleaned = title.replace(IHEART_TAIL_RE, "").trim();
+    if (cleaned) title = cleaned;
+  }
+  return title;
+}
+
+function stripIcyMetadata(interval: number, onTitle?: (title: string) => void): TransformStream<Uint8Array, Uint8Array> {
   let audioBytes = interval;
   let metadataBytes = 0;
+  let metaBuf: Uint8Array | null = null;
+  let metaOffset = 0;
   return new TransformStream({
     transform(chunk, controller) {
       let offset = 0;
       while (offset < chunk.length) {
         if (metadataBytes > 0) {
           const count = Math.min(metadataBytes, chunk.length - offset);
+          if (metaBuf) {
+            metaBuf.set(chunk.subarray(offset, offset + count), metaOffset);
+            metaOffset += count;
+          }
           offset += count;
           metadataBytes -= count;
+          if (metadataBytes === 0 && metaBuf) {
+            const parsed = parseIcyStreamTitle(metaBuf);
+            if (parsed) onTitle?.(parsed);
+            metaBuf = null;
+            metaOffset = 0;
+          }
         } else if (audioBytes === 0) {
           metadataBytes = chunk[offset++] * 16;
           audioBytes = interval;
+          if (metadataBytes > 0 && onTitle) {
+            metaBuf = new Uint8Array(metadataBytes);
+            metaOffset = 0;
+          }
         } else {
           const count = Math.min(audioBytes, chunk.length - offset);
           controller.enqueue(chunk.subarray(offset, offset + count));
@@ -53,6 +87,7 @@ export async function decodeAacStream(
   signal: AbortSignal,
   output: (planes: Float32Array[], rate: number) => Promise<void>,
   httpFallback?: string,
+  onStreamTitle?: (title: string) => void,
 ): Promise<void> {
   const options = { signal, credentials: "omit" } as const;
   let response: Response;
@@ -74,7 +109,7 @@ export async function decodeAacStream(
   const intervalHeader = response.headers.get("icy-metaint");
   const interval = Number(intervalHeader);
   const body = Number.isSafeInteger(interval) && interval > 0
-    ? response.body.pipeThrough(stripIcyMetadata(interval)) : response.body;
+    ? response.body.pipeThrough(stripIcyMetadata(interval, onStreamTitle)) : response.body;
   const reader = body.getReader();
   try {
     const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
@@ -123,6 +158,8 @@ export async function decodeAdts(
     const [, codec, packet, frame] = await av.ff_init_decoder("aac");
     let tail = new Uint8Array(0);
     let synchronized = false;
+    let resyncSkipped = 0;
+    const MAX_RESYNC_BYTES = 4096;
     for await (const value of chunks) {
       signal.throwIfAborted();
       const bytes = new Uint8Array(tail.length + value.length);
@@ -133,15 +170,24 @@ export async function decodeAdts(
         // ADTS sync, layer and sampling-frequency fields.
         if (bytes[offset] !== 0xff || (bytes[offset + 1] & 0xf6) !== 0xf0 ||
             (bytes[offset + 2] & 0x3c) > 0x30) {
-          if (synchronized) throw new Error("Lost AAC frame alignment");
+          if (synchronized && ++resyncSkipped > MAX_RESYNC_BYTES) {
+            throw new Error("Lost AAC frame alignment");
+          }
           offset++;
           continue;
         }
         const size = ((bytes[offset + 3] & 3) << 11) | (bytes[offset + 4] << 3) | (bytes[offset + 5] >> 5);
-        if (size < ((bytes[offset + 1] & 1) ? 7 : 9)) throw new Error("Invalid AAC frame size");
+        if (size < ((bytes[offset + 1] & 1) ? 7 : 9)) {
+          if (synchronized && ++resyncSkipped > MAX_RESYNC_BYTES) {
+            throw new Error("Invalid AAC frame size");
+          }
+          offset++;
+          continue;
+        }
         if (offset + size > bytes.length) break;
         const data = bytes.slice(offset, offset + size);
         offset += size;
+        resyncSkipped = 0;
         const frames = await av.ff_decode_multi(codec, packet, frame, [{ data } as Packet]);
         for (const decoded of frames) {
           const planes: unknown = decoded.data;

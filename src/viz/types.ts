@@ -32,6 +32,8 @@ export interface VizData {
   bands: Float32Array;
   /** Time-domain samples, -1..1 (mono tap). Flat zero while stopped. */
   waveform: Float32Array;
+  /** Optional real L/R stereo RMS levels (0..1) from channel splitter. */
+  stereoLevels?: [number, number];
   /** Monotonic time in seconds. */
   t: number;
   /** Seconds since the previous frame. */

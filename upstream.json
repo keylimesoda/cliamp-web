@@ -1,9 +1,12 @@
 {
   "repository": "https://github.com/bjarneo/cliamp",
-  "release": "v2.4.0",
-  "commit": "a8386f83cf0d3a0c71cda7b3cf1288eea1e3aaef",
-  "checkedAt": "2026-11-05",
-  "webBaseCommit": "6a954b9",
-  "audit": "docs/feature-parity-v2.4.0.md",
-  "scope": "Selected browser-compatible changes; the audit records remaining parity gaps."
+  "release": "v2.5.0+",
+  "commit": "b3b5c7dddcea435a1a0859c0419689eaf026ac9a",
+  "checkedAt": "2026-12-12",
+  "submodules": {
+    "cliamp": "b3b5c7dddcea435a1a0859c0419689eaf026ac9a",
+    "provider-audiobookshelf": "1d26f9cedafabfb23b03de5ffc4678debf2bab3a",
+    "provider-lyrion": "343d8b2e55ef4b101c44872edb980e2cb73a2acb"
+  },
+  "architecture": "V2: Upstream Go Core (js/wasm via go build -overlay) + Browser Wasm ABI 1 Plugin/Provider Host (Web Workers) + React/Web Audio Tesla Touch UI"
 }

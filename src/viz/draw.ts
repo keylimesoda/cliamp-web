@@ -77,7 +77,7 @@ export function drawFrame(canvas: HTMLCanvasElement, frame: VizFrame, data: VizD
         color = pal[key] ?? base;
       } else if (tiers && tiers[r] && c < tiers[r].length) {
         const tier = tiers[r][c];
-        color = pal[TIER_KEYS[tier >= 0 && tier <= 2 ? tier : 0]] ?? base;
+        color = tier < 0 ? pal.dim : (pal[TIER_KEYS[tier <= 2 ? tier : 0]] ?? base);
       } else {
         color = base;
       }

@@ -62,7 +62,14 @@ export function makeStereo(): Visualizer {
     tick(dt: number, data: VizData) {
       const wave = data.waveform;
       const bands = data.bands;
-      if (data.playing && wave.length > 0) {
+      if (data.playing && data.stereoLevels && (data.stereoLevels[0] > 0 || data.stereoLevels[1] > 0)) {
+        const lDb = dbLevel(data.stereoLevels[0]);
+        const rDb = dbLevel(data.stereoLevels[1]);
+        targetLevel[0] = lDb;
+        targetLevel[1] = rDb;
+        targetPeak[0] = lDb;
+        targetPeak[1] = rDb;
+      } else if (data.playing && wave.length > 0) {
         let sumSquares = 0;
         let maxAbs = 0;
         for (let i = 0; i < wave.length; i++) {
@@ -164,13 +171,14 @@ export function makeStereo(): Visualizer {
       }
 
       const thickness = Math.floor(rows / 2);
+      const mid = Math.floor(thickness / 2);
       for (let i = 0; i < thickness; i++) {
-        fill(i, i === thickness / 2 ? "L " : "  ", level[0], peak[0]);
+        fill(i, i === mid ? "L " : "  ", level[0], peak[0]);
       }
       let row = thickness;
       if (rows % 2 !== 0) row++;
       for (let i = 0; i < thickness; i++) {
-        fill(row + i, i === thickness / 2 ? "R " : "  ", level[1], peak[1]);
+        fill(row + i, i === mid ? "R " : "  ", level[1], peak[1]);
       }
       return { rows: out, tiers };
     },

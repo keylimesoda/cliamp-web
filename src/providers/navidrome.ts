@@ -127,18 +127,18 @@ export const navidromeBrowse = {
   },
   async albumsForArtist(artistId: string): Promise<SAlbum[]> {
     const c = cfg();
-    const data = await subsonic<{ artist: { album: SAlbum[] } }>(c.url, c.user!, c.password!, "getArtist", { id: artistId });
-    return data.artist.album;
+    const data = await subsonic<{ artist?: { album?: SAlbum[] } }>(c.url, c.user!, c.password!, "getArtist", { id: artistId });
+    return data.artist?.album ?? [];
   },
-  async listAlbums(size = 100): Promise<SAlbum[]> {
+  async listAlbums(size = 100, type = "newest", offset = 0): Promise<SAlbum[]> {
     const c = cfg();
-    const data = await subsonic<{ albumList2: { album?: SAlbum[] } }>(c.url, c.user!, c.password!, "getAlbumList2", { type: "newest", size });
-    return data.albumList2.album ?? [];
+    const data = await subsonic<{ albumList2?: { album?: SAlbum[] } }>(c.url, c.user!, c.password!, "getAlbumList2", { type, size, offset });
+    return data.albumList2?.album ?? [];
   },
   async tracksForAlbum(albumId: string): Promise<Track[]> {
     const c = cfg();
-    const data = await subsonic<{ album: { song: SSong[] } }>(c.url, c.user!, c.password!, "getAlbum", { id: albumId });
-    return data.album.song.map(songToTrack);
+    const data = await subsonic<{ album?: { song?: SSong[] } }>(c.url, c.user!, c.password!, "getAlbum", { id: albumId });
+    return (data.album?.song ?? []).map(songToTrack);
   },
   async search(query: string, songCount = 50): Promise<Track[]> {
     const c = cfg();

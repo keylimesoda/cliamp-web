@@ -1,230 +1,69 @@
-# cliamp-web
+# cliamp-web (V2)
 
-**A retro terminal music player, 100% web-native.** Built to be driven by touch
-from a car's in-car browser — landscape-first, big targets, no keyboard, no
-backend.
+**A retro terminal music player, 100% browser-local and touch-first.** Built for a car's in-car browser (Tesla `804×638` landscape, big targets, no keyboard, no backend).
 
-A browser adaptation of [cliamp](https://github.com/bjarneo/cliamp) (the Go +
-Bubbletea terminal player) to a static PWA: React + TypeScript + Vite +
-zustand, with a real-time Web Audio engine (spectral visualizer, 10-band EQ,
-pitch/time-stretch, gapless-style transitions) and a **subset of the Lua hook API** running in the browser.
+A WebAssembly-powered browser port of [bjarneo/cliamp](https://github.com/bjarneo/cliamp) (tracking `v2.5.0+` @ `b3b5c7dd`):
+- **Upstream Go Core (`public/wasm/cliamp-core.wasm`)** — compiles upstream `bjarneo/cliamp`'s Go packages (`external/{plex,navidrome,jellyfin,emby,radio,podcast}`, `resolve/{feed,m3u,pls}`, `lyrics`, `internal/replaygain`, `theme`) directly to `GOOS=js GOARCH=wasm` inside a Web Worker using a clean `go build -overlay` (leaving `third_party/cliamp` pristine).
+- **Upstream Wasm ABI 1 Plugin & Provider Host (`src/wasm/*`)** — replaces the old custom Lua VM with isolated Web Workers running upstream compiled `.wasm` modules verbatim: hooks (`auto-eq`, `now-playing`, `status-messages`, `webhook`), Rust `Prism` visualizer (`spectrum.wasm`), and Wasm providers (`cliamp/provider-audiobookshelf`, `cliamp/provider-lyrion`).
+- **Tesla Touch UI & Web Audio Engine (`src/core/audio/*`, `src/components/*`, `src/viz/*`)** — 10-band parametric EQ, ReplayGain 2.0 normalization, pitch-preserving playback speed (`0.25×–2×`), mono downmix, stereo L/R analyser tap, HLS + WASM FFmpeg ADTS/AAC radio fallback with ICY `StreamTitle` extraction, MediaSession sync, 34 built-in + Rust `Prism` visualizers, immersive & pure fullscreen modes, and 22 bundled themes.
 
-**Web v0.2.0 tracks selected changes from cliamp v2.4.0** (November 5, 2026).
-This is an independent implementation with substantial remaining gaps, not a
-complete port. See the [feature parity audit](docs/feature-parity-v2.4.0.md) for
-implemented behavior, broken provider contracts, missing features and evidence.
-The exact native release and commit are recorded in [upstream.json](upstream.json).
-
-An [opt-in Qobuz browser-only experiment](docs/qobuz-browser-test.md) is in
-progress. It reuses native cliamp's public web-client bootstrap method, but
-real-account authorization and playback remain unverified. It is hidden from
-normal navigation until a session has been validated.
+The pinned upstream commits are recorded in [upstream.json](upstream.json).
 
 **Live: [keylimesoda.github.io/cliamp-web](https://keylimesoda.github.io/cliamp-web/)**
 
-![Now playing](docs/screenshots/now-playing.png)
-
-| | |
-| --- | --- |
-| ![Plugins](docs/screenshots/plugins.png) | ![Radio](docs/screenshots/radio.png) |
-| Lua plugins with live log | Internet radio (Radio Browser) |
-| ![Servers](docs/screenshots/servers.png) | ![Settings](docs/screenshots/v2.4.0/theme-picker-804x638.png) |
-| Self-hosted music servers | Theme picker and plugins |
-
 ## Credentials and independent status
 
-cliamp-web is an independent, open-source browser music player. It is **not**
-an official sign-in page for Plex, Navidrome, Audiobookshelf, or Qobuz.
-Plex account linking uses the official `plex.tv/link` flow; other server
-credentials are entered for a media server chosen by the user. Server URL,
-password, and token configuration are stored in the browser's `localStorage`
-on that device (not encrypted by the app), **not** on GitHub Pages or a
-cliamp-web backend. The browser sends credentials to the chosen server or
-provider for authentication. Use a trusted device and servers
-you control or trust. Review the [source code](src/providers/) before
-entering credentials.
+cliamp-web is an independent, open-source browser music player. It is **not** an official sign-in page for Plex, Navidrome, Jellyfin, Emby, Audiobookshelf, or Lyrion. Plex account linking uses the official `plex.tv/link` flow; other server credentials are entered for a media server chosen by the user. Server URL, password, and token configuration are stored in the browser's `localStorage` on that device (not encrypted by the app), **not** on GitHub Pages or a cliamp-web backend. Persisted favorites, history, playlists, and session snapshots store token-free artwork references rather than embedded server tokens, and every configured server has a **Disconnect** button in **Servers**.
 
-See the [site-reputation diagnostics](docs/site-reputation.md) for how to
-verify any Google Safe Browsing warning before attempting remediation.
+See [docs/site-reputation.md](docs/site-reputation.md) for Google Safe Browsing v5 verification.
 
 ## Features
 
-- **Now Playing** — touch transport (prev / play-pause / next), seek bar,
-  a 10-band EQ with touch sliders, a preset picker and a saved custom curve, mono, shuffle/repeat,
-  queue and playlist manager under **MORE → Queue**, and **34 real-time visualizer modes** — tap the
-  canvas to cycle modes, or tap its name to choose directly.
-- **Player volume** — under **MORE → Playback options**, with a reset to
-  0 dB. Main and full-screen playback leave listening volume to the car.
-- **Personal EQ** — open **MORE → EQ preset** to pick a curve. Drag an individual
-  frequency slider up/down (−12 to +12 dB), then tap **Save custom EQ**.
-  Choose **Saved custom EQ** in the picker to recall it after trying other presets.
-  The saved curve stays in this browser across reloads; saving again replaces it.
-  EQ requires audio that supports the browser DSP path; non-CORS streams bypass it.
-- **v2.4 updates** — YinYang and Ethereal visualizers, named EQ preset selection,
-  playlist reversal, current-track Navidrome ratings, radio channel song lists
-  and listener counts, and corrected lyrics/Plex metadata.
-- **Driving-friendly listening** — bounded connection recovery, per-episode and
-  per-Audiobookshelf-file resume with a five-second rewind, played markers,
-  editable play-next queue, and locally saved playlists.
-- **Session restore** — reopening keeps your active playlist, exact shuffle order,
-  play-next queue, current track, music position and repeat mode. Tap Play to resume;
-  podcasts/books retain their five-second rewind, and radio reconnects live.
-  Queue edits save immediately, with position checkpoints every five seconds,
-  on pause and when leaving the page. Existing single-track bookmarks upgrade
-  automatically. Sessions stay in this browser; clearing its storage removes them.
-- **Spoken-audio controls** — podcasts and audiobooks get **−15s**, **+30s** and
-  a **0.5×–2× speed picker** beside Play, also available in the full visualizer.
-  Speech speed is remembered across episodes, chapters and reloads; music and
-  live radio return to 1×. Skips stay within the current file and preserve pause.
-- **Music sources**
-  - **Radio** — Radio Browser (countries, genres/tags) + built-in preset stations.
-    Open **Browse genres & tags**, type **lofi** to filter the complete tag list,
-    select the tag, then choose **Most Voted** (or another directory order).
-    Tag filtering stays in the tag list; Back from stations restores your filter.
-    Tap a station in tag, country or name-search results to load that result list
-    into Now Playing at the selected station. **Previous/Next** scan the list in
-    both normal and full-screen playback; the list and selection survive reload.
-    Browsing and sorting alone keep the current playback and playlist. Existing
-    shuffle/repeat modes apply to the new list.
-  - **Podcasts** — Apple top charts, search, RSS enclosures. Saved shows in
-    Podcasts and FAVS expose native subscription actions: **Queue latest** (`l`)
-    appends one show's newest episode to the playlist and the end of the queue;
-    **Add latest from all** (`L`) appends the newest episode from each subscribed
-    show in subscription order, without queueing. Both leave playback running or
-    paused as it was, and neither starts stopped playback. Publication dates
-    decide newest, with feed-order fallback; already-played episodes are included.
-  - **Self-hosted** — Navidrome (Subsonic), Audiobookshelf and [Plex](docs/plex.md),
-    with connections verified before saving. Plex supports phone-code account
-    linking, server discovery, music libraries, albums and audio playlists.
-    Jellyfin, Emby and Lyrion remain hidden; see the [server sign-in audit](docs/server-auth-audit.md).
-- **History & favorites** — recent plays (deduped) and a favorites list,
-  persisted locally.
-- **Lyrics** — LRCLIB lookup and LRC parsing, synced to playback.
-- **Lua plugins** — a Lua 5.1-style interpreter in TypeScript; plugins hook
-  `track.change`, `playback.state`, `track.scrobble`, `app.start`, control
-  playback, read tracks, and surface status messages. Four bundled:
-  `auto-eq` (genre→EQ preset), `now-playing` (browser storage), `status-messages`,
-  `webhook`. See [docs/lua-plugins.md](docs/lua-plugins.md).
-- **Themes** — choose any of the 22 bundled themes in **Settings → Appearance**.
-  Changes apply immediately and are saved; the Theme button on Now Playing
-  opens the picker directly. Plugins and their logs share the Settings screen.
-- **PWA** — installable, service-worker app-shell caching, fullscreen
-  landscape manifest.
+- **Now Playing** — touch transport (prev / play-pause / next), full-56px-hit-target seek bar, 10-band parametric EQ with touch sliders, preset picker & saved custom curve, ReplayGain 2.0 (`Off` / `Track` / `Album` in Settings), mono, shuffle/repeat (with Repeat-One `Next` skip & queued-next play-once parity), queue & saved playlist manager under **MORE → Queue**, and **35 active visualizer modes** (34 built-in + upstream Rust `Prism`, plus `None`) — tap the canvas to cycle, tap **V** for immersive playback, or **PURE** inside immersive mode for zero-chrome fullscreen.
+- **Spoken-audio controls** — podcasts and audiobooks get **−15s**, **+30s**, and a **0.5×–2× speed picker** with per-episode/per-file progress, 5-second rewind, and played markers.
+- **Session restore** — full playlist, shuffle order, play-next queue, current track, finite position, and repeat mode survive reload.
+- **Music sources (100% browser-local)**
+  - **Radio** — built-in cliamp channels (live + seekable song lists + listener counts) and Radio Browser (countries, genres/tags, search, directory ordering), with HTTPS upgrade, `hls.js`, WASM ADTS/AAC decoding, and ICY `StreamTitle` extraction.
+  - **Podcasts** — Apple top charts, categories, search, direct RSS feed URL entry, newest-300 sorted RSS with CDATA entity decoding & RFC 822 timezone offsets, subscriptions, and native `l`/`L` latest-episode actions.
+  - **Self-hosted servers** — all browser-capable servers exposed by native `cliamp`: **Navidrome** (sortable albums incl. `random`, playlists, ratings), **Plex** (`plex.tv/link`, `?download=1` FLAC streaming, `/hubs/search`), **Jellyfin** & **Emby** (powered by upstream Go Core), **Audiobookshelf**, and **Lyrion** (powered by upstream `provider-lyrion.wasm`). All require CORS access from the PWA origin.
+- **Favorites & Recently Played** — saved shows, stations, episodes, tracks, and recently played history under **FAVS** (`Saved` / `Recent` tabs).
+- **Lyrics** — LRCLIB lookup, query noise cleaning, anchored LRC parsing, live stream-title lookup, `±10s` drift offset, manual scroll preservation, and explicit Retry.
+- **Wasm Plugins** — upstream cliamp ABI 1 `.wasm` modules (`auto-eq`, `now-playing`, `status-messages`, `webhook`, `spectrum`/Prism) running in isolated Web Workers with persisted toggles and inline field configuration in **Settings**.
+- **Themes & offline fonts** — all 22 upstream TOML themes (with dark/light surface elevation & dynamic `theme-color`), self-hosted JetBrains Mono, FreeMono, and Nerd Symbols subset, plus Service Worker caching for `.wasm`/`.ttf`/`.woff2` assets.
 
-## Visualizers
+## Out of scope (native-only / non-CORS)
 
-The 34 named visualizer modes from cliamp v2.4.0, adapted to a canvas
-character-grid renderer. Algorithms and analysis are not all identical to native
-cliamp (the Stereo meters use a mono tap). **Tap/click the canvas to cycle** (the original's
-`v` key), including None. Tap **V** in the upper-left corner of the visualization
-to open the full visualizer. Cycling works in both views and the choice persists.
-Rendering runs at ~60 FPS while playing and
-throttles to ~5 FPS when idle.
-
-| | |
-| --- | --- |
-| ![Retro](docs/screenshots/viz/retro.png) | ![Omarchy](docs/screenshots/viz/omarchy.png) |
-| ![RedSector](docs/screenshots/viz/red-sector.png) | ![Matrix](docs/screenshots/viz/matrix.png) |
-| ![ClassicLED](docs/screenshots/viz/classic-led.png) | ![Stereo](docs/screenshots/viz/stereo.png) |
-| ![Logo](docs/screenshots/viz/logo.png) | ![Scope](docs/screenshots/viz/scope.png) |
-| ![Sand](docs/screenshots/viz/sand.png) | ![Firework](docs/screenshots/viz/firework.png) |
-| ![Bars](docs/screenshots/viz/bars.png) | |
-| ![YinYang](docs/screenshots/v2.4.0/yinyang-804x638.png) | ![Ethereal](docs/screenshots/v2.4.0/ethereal-804x638.png) |
-
-`Bars` `BarsDot` `Rain` `BarsOutline` `Bricks` `Columns` `ClassicPeak` `Wave`
-`Scatter` `Flame` `Retro` `Pulse` `Matrix` `Binary` `Sakura` `Firework`
-`Bubbles` `Logo` `Terrain` `Scope` `Heartbeat` `Butterfly` `Ascii` `Firefly`
-`Mosaic` `Sand` `Geyser` `ClassicLED` `Stereo` `Mirror` `Omarchy` `RedSector`
-`YinYang` `Ethereal`
-(plus `None` to hide the visualizer).
+Providers that require native binaries, `yt-dlp`, raw TCP sockets (Telegram MTProto), or loopback OAuth / non-CORS third-party APIs (Spotify, YouTube/YouTube Music, SoundCloud, Mixcloud, NetEase, Yandex, Tidal, Bandcamp, iBroadcast, Telegram) cannot run in a zero-backend static browser app.
 
 ## Quickstart
 
-```sh
-npm install
-npm run dev        # → http://localhost:5173
-```
-
-Production build + preview:
+Requires Node 22+, Go 1.26+, and Rust (`wasm32-unknown-unknown` target) to rebuild the upstream Wasm binaries from `third_party/`:
 
 ```sh
-npm run build
-npm run preview    # → http://localhost:4173
+git submodule update --init --recursive
+npm ci
+npm run build:wasm   # builds upstream Wasm plugins + cliamp-core.wasm
+npm test             # vitest (including live Wasm plugin & Go Core tests)
+npm run build        # tsc + vite production build → dist/
 ```
-
-Tests:
-
-```sh
-npm test           # vitest — engine, player, providers, lyrics, playlist, DSP, Lua, viz
-```
-
-## Deployment
-
-The app is **fully static with zero backend** — `dist/` can be served from any
-static file server. All asset paths are relative (`vite` `base: "./"`), so it
-works at a site root, a subpath, or anywhere else:
-
-- **GitHub Pages** (this repo): the `gh-pages` branch is built `dist/`; the
-  site is live at
-  [https://keylimesoda.github.io/cliamp-web/](https://keylimesoda.github.io/cliamp-web/).
-- **Anywhere else**: `npm run build`, then serve `dist/` (nginx, caddy,
-  `npx serve dist`, …).
-
-To use a self-hosted music server from the car, the server must be reachable
-from the car and send CORS headers (Navidrome does by default; the others need
-a reverse-proxy CORS header). Configuration is stored in the browser's
-localStorage and persists between visits.
-
-## Lua plugin system
-
-Plugins are standard Lua files with a `plugin.register` / `p:on(event, fn)`
-API plus `cliamp.*` host functions (player read/control, track info, http,
-fs→localStorage, json, md5, messages). The VM is a self-contained
-tree-walk interpreter (closures/upvalues, `:` methods, varargs, multi-value
-returns, `string`/`table`/`math` libs, `pcall`/metatables) — no WASM.
-
-`cliamp.exec` has no web equivalent (a PWA has no shell). HTTP is
-fire-and-forget; timers, pub/sub, commands and custom visualizer APIs are
-incomplete or unsupported. Full details and the
-bundled plugin list: [docs/lua-plugins.md](docs/lua-plugins.md).
-
-## Out of scope (documented, not dropped)
-
-Spotify, YouTube/YouTube Music, SoundCloud, Mixcloud, NetEase, Yandex Music,
-Qobuz, Tidal, Bandcamp, Bilibili, Xiaoyuzhou and Telegram have no browser
-provider here. Their native authentication/extraction/client implementations
-are not part of this static PWA. Browser adapters or a companion need separate
-design. See
-[docs/providers-3.md](docs/providers-3.md).
 
 ## Architecture
 
 ```
+third_party/
+  cliamp/                   pinned bjarneo/cliamp submodule (pristine)
+  provider-audiobookshelf/  pinned cliamp/provider-audiobookshelf submodule
+  provider-lyrion/          pinned cliamp/provider-lyrion submodule
+go-engine/                  js/wasm Go Core entrypoint + minimal -overlay shims
+scripts/                    build-wasm-plugins.mjs, build-go-core.mjs, Safe Browsing v5
 src/
-  core/        audio engine, playlist, spectrum, md5, types
-  providers/   radio, podcast, navidrome, jellyfin/emby, plex, audiobookshelf, lyrion
-  lua/         lexer, parser, VM, plugin host, bundled plugins
-  viz/         34 character-grid visualizer adaptations, canvas drawer, registry
-  store/       player, servers, history, plugins, viz (zustand)
-  components/  NowPlaying, RadioBrowser, PodcastBrowser, ServerBrowser,
-               ServersScreen, SettingsScreen, LyricsOverlay, Visualizer, …
-public/        manifest, service worker, icons, wsola worklet
-docs/          engine-notes, lua-plugins, providers-3, screenshots
+  wasm/                     ABI 1 Wasm manifest, locked-down WASI preview1, Worker host
+  core/                     Web Audio engine, Go Core Worker client, ReplayGain, playlist, lyrics, RSS
+  providers/                radio, podcast, navidrome, plex, jellyfin/emby (Go Core), lyrion (Wasm), audiobookshelf
+  viz/                      34 canvas modes + 0xff binary-cell Wasm visualizer renderer (Prism)
+  store/                    Zustand state + localStorage persistence
+  components/               Tesla 804×638 touch UI screens & overlays
+public/
+  plugins/                  built upstream .wasm plugins + validated index.json
+  wasm/                     built cliamp-core.wasm + version-locked wasm_exec.js
 ```
-
-The audio engine (Web Audio + a worklet for time-stretch) is covered in
-[docs/engine-notes.md](docs/engine-notes.md).
-
-Browser regression checks at a Tesla-sized touch viewport are documented in
-the [audit reproduction steps](docs/feature-parity-v2.4.0.md#reproducing-this-audits-checks).
-They use fictional data inside omabox; an actual Tesla has not been retested.
-
-### HTTP radio streams
-
-The player prefers HTTPS and can decode readable AAC+ streams in the browser.
-For a station that only serves HTTP, desktop Chrome offers a per-site
-**Insecure content** permission under **Site settings**. If you enable it for
-the player's origin and reload, the player can try the original HTTP stream.
-Software decoding still requires the station to permit cross-origin reads.
-The permission applies to the whole origin and HTTP audio is unencrypted.
-Browser support for this setting depends on the device.

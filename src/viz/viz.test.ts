@@ -95,4 +95,16 @@ describe("visualizer registry", () => {
       expect(ink, `${entry.name}: drew no cells across 30 frames`).toBeGreaterThan(0);
     }
   });
+
+  it("renders Stereo L and R labels on odd half-row heights (e.g. 10, 14, 22 rows)", () => {
+    const stereo = VISUALIZERS.find((v) => v.name === "Stereo")!.make();
+    for (const rows of [10, 14, 18, 22]) {
+      const d = { ...frame(1), rows, cols: 40 };
+      stereo.tick(0.05, d);
+      const out = stereo.render(d);
+      const text = out.rows.join("\n");
+      expect(text, `rows=${rows} missing L label`).toContain("L ");
+      expect(text, `rows=${rows} missing R label`).toContain("R ");
+    }
+  });
 });

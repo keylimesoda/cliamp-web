@@ -43,6 +43,7 @@ function vizData(cols: number, rows: number, colors: VizColors): VizData {
   return {
     bands: eng ? eng.getBands() : new Float32Array(10),
     waveform: eng?.getWaveform() ?? WAVE_ZERO,
+    stereoLevels: eng?.getStereoLevels(),
     t: performance.now() / 1000,
     dt: 0,
     playing: st.state === "playing",

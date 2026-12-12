@@ -74,6 +74,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [hideImmersiveTitle, setHideImmersiveTitle] = useState(false);
+  const [pureVis, setPureVis] = useState(false);
   const pluginStatus = usePluginStore((s) => s.status);
   const playing =
     s.state === "playing" || s.state === "buffering" || s.state === "seeking";
@@ -86,6 +87,20 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
   if (showQueue) return <QueueScreen onClose={() => setShowQueue(false)} />;
 
   if (immersive) {
+    if (pureVis) {
+      return (
+        <div
+          className="immersive-app is-pure"
+          onClick={() => setPureVis(false)}
+          role="button"
+          tabIndex={0}
+          aria-label="Exit pure fullscreen visualizer"
+          onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") setPureVis(false); }}
+        >
+          <Visualizer immersive />
+        </div>
+      );
+    }
     return (
       <div className={"immersive-app" + (spoken ? " is-spoken" : "")}>
         <div className="immersive-track-line">
@@ -152,6 +167,9 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
           {spoken && <PlaybackSpeedPicker />}
           <button onClick={() => setHideImmersiveTitle((v) => !v)} aria-label="Toggle track title or source">
             {hideImmersiveTitle ? "TITLE" : "SOURCE"}
+          </button>
+          <button onClick={() => setPureVis(true)} aria-label="Pure fullscreen visualizer">
+            PURE
           </button>
         </div>
 

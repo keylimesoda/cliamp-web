@@ -1257,6 +1257,14 @@ select {
   overflow: hidden;
   background: var(--bg);
 }
+.immersive-app.is-pure {
+  max-width: none;
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.visualizer.is-none {
+  opacity: 0.25;
+}
 
 .immersive-track-line,
 .immersive-time-status {
