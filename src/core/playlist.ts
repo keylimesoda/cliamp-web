@@ -198,14 +198,17 @@ export class Playlist {
     if (this.pos === -1) return false;
     if (this.queue.length > 0) {
       const idx = this.queue.shift()!;
-      // Upstream f8a6f34c: if the queued track is already next in play order,
-      // advance pos so it plays once instead of twice back-to-back.
-      const nextPos = this.pos + 1;
-      if (nextPos < this.order.length && this.order[nextPos] === idx) {
-        this.queuedCurrent = -1;
-        this.pos = nextPos;
-      } else {
-        this.queuedCurrent = idx;
+      // Upstream f8a6f34c (activateQueued): if not in Repeat-One and the queued
+      // track is already next in play order, advance pos so it plays once
+      // instead of twice back-to-back.
+      this.queuedCurrent = idx;
+      if (this.repeatMode !== "one") {
+        let nextPos = this.pos + 1;
+        if (nextPos >= this.order.length && this.repeatMode === "all") nextPos = 0;
+        if (nextPos < this.order.length && this.order[nextPos] === idx) {
+          this.pos = nextPos;
+          this.queuedCurrent = -1;
+        }
       }
       this.dirty();
       return true;

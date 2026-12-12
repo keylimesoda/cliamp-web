@@ -45,10 +45,12 @@ export function decodeHtmlEntities(s: string): string {
   });
 }
 
-function parsePubDateMs(raw?: string): number {
-  if (!raw) return Number.NaN;
+function parsePubDateDay(raw?: string): string {
+  if (!raw) return "";
   const normalized = raw.trim().replace(/\b(EST|EDT|CST|CDT|MST|MDT|PST|PDT|UT|GMT|UTC)\b$/, (z) => RFC822_OFFSETS[z] ?? z);
-  return Date.parse(normalized);
+  const ms = Date.parse(normalized);
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toISOString().slice(0, 10);
 }
 
 function text(el: Element | null | undefined, ...names: string[]): string | undefined {
@@ -105,7 +107,7 @@ export function parseFeed(xml: string, feedUrl: string, showTitle: string, limit
   const description = channel ? text(channel, "description") : undefined;
 
   const items = Array.from(doc.getElementsByTagName("item"));
-  const parsed: { track: Track; pubMs: number; index: number }[] = [];
+  const parsed: { track: Track; pubDay: string; index: number }[] = [];
   for (let idx = 0; idx < items.length; idx++) {
     const item = items[idx];
     const enclosure = item.getElementsByTagName("enclosure").item(0);
@@ -144,17 +146,16 @@ export function parseFeed(xml: string, feedUrl: string, showTitle: string, limit
           enclosureType: type,
         },
       },
-      pubMs: parsePubDateMs(pubDate),
+      pubDay: parsePubDateDay(pubDate),
       index: idx,
     });
   }
 
-  // Sort stably newest-first before capping at `limit` (handles oldest-first feeds).
+  // Sort stably newest-first by calendar date before capping at `limit`
+  // (handles oldest-first feeds while preserving feed order for same-day ties).
   parsed.sort((a, b) => {
-    const aValid = Number.isFinite(a.pubMs);
-    const bValid = Number.isFinite(b.pubMs);
-    if (aValid && bValid && a.pubMs !== b.pubMs) return b.pubMs - a.pubMs;
-    if (aValid !== bValid) return aValid ? -1 : 1;
+    if (a.pubDay && b.pubDay && a.pubDay !== b.pubDay) return b.pubDay.localeCompare(a.pubDay);
+    if (Boolean(a.pubDay) !== Boolean(b.pubDay)) return a.pubDay ? -1 : 1;
     return a.index - b.index;
   });
 

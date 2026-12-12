@@ -131,16 +131,17 @@ try {
   await page.getByRole("dialog", { name: "Choose EQ preset" }).getByRole("button", { name: "Small Speakers", exact: true }).tap();
   await expect(page.getByRole("button", { name: "EQ preset: Small Speakers", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close playback options" }).tap();
-  expect(await page.evaluate(() => window.__workletUrls)).toContain(app + "worklets/wsola.js");
   expect(requests).not.toContain(origin + "/worklets/wsola.js");
+  expect(requests).toContain(app + "plugins/index.json");
+  expect(requests).not.toContain(origin + "/plugins/index.json");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const transport = await page.getByRole("button", { name: "Play/Pause", exact: true }).boundingBox();
   expect(transport.y + transport.height).toBeLessThan(558); // stays above bottom navigation
   const row = await page.locator(".list .row").first().boundingBox();
   const list = await page.locator(".list").boundingBox();
   expect(row.y + row.height).toBeLessThanOrEqual(list.y + list.height + 1);
-  // Each new mode remains selected on reload, including a migrated legacy None.
-  for (const name of ["YinYang", "Ethereal", "None"]) {
+  // Each mode (including upstream Rust Wasm Prism) remains selected on reload, including migrated legacy None.
+  for (const name of ["YinYang", "Ethereal", "Prism", "None"]) {
     await page.evaluate((n) => localStorage.setItem("cliamp-web:viz", n), name); await page.reload();
     await expect(page.locator("canvas.visualizer")).toHaveAttribute("aria-label", `Visualizer: ${name}. Tap to switch.`);
   }

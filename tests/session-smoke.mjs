@@ -70,10 +70,13 @@ try {
   await page.reload(); await stopped();
   await expect(page.locator(".track-line")).toContainText("Session C");
   expect((await session()).playlist.queue).toHaveLength(0);
-  // Preserve the album cursor separately from the consumed play-next track.
+  // Preserve the album cursor separately from the consumed play-next track
+  // (unless Session C was already next in shuffled order, in which case
+  // upstream play-once deduplication advances the cursor to Session C).
   await more(); await button("Shuffle On").tap(); await close();
   await button("Play/Pause").tap(); await expect(page.locator(".time-status .state")).toHaveText("Playing");
-  await button("Next").tap(); await expect(page.locator(".track-line")).toContainText("Session B");
+  const expectedAfterC = restored.playlist.order[1] === 2 ? "Session A" : "Session B";
+  await button("Next").tap(); await expect(page.locator(".track-line")).toContainText(expectedAfterC);
   await button("Play/Pause").tap();
   await button("Radio").tap(); await button("Live fixture").tap(); await button("Now Playing").tap();
   await expect(page.locator(".time-status .state")).toHaveText("Playing");

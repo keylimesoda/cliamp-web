@@ -42,7 +42,7 @@ await page.route("https://plex.fixture/**", async (route) => {
     expect(url.searchParams.get("type")).toBe("9");
     container = { Metadata: [{ ratingKey: "album-1", title: "Fixture album", parentTitle: "Fixture artist" }] };
   } else if (url.pathname === "/library/metadata/album-1/children" || url.pathname === "/playlists/road/items") container = { Metadata: tracks };
-  else if (url.pathname === "/library/search") container = { Metadata: [tracks[1]] };
+  else if (url.pathname === "/hubs/search") container = { Hub: [{ type: "track", Metadata: [tracks[1]] }] };
   else throw new Error(`Unexpected Plex request: ${url.pathname}`);
   return route.fulfill({ json: { MediaContainer: container } });
 });

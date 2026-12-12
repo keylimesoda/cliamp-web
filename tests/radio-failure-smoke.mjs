@@ -1,7 +1,10 @@
 // Run against tests/preview-server.mjs after building the app.
 import { chromium, expect } from "@playwright/test";
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+  args: ["--no-sandbox", "--mute-audio", "--disable-dev-shm-usage", "--disable-gpu"],
+});
 const stream = "http://radio-fixture.test/live";
 const secureStream = stream.replace("http:", "https:");
 
@@ -12,6 +15,7 @@ try {
   ]) {
     const page = await browser.newPage();
     await page.addInitScript((url) => {
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
       const play = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function () {
         if (this.src === url) return Promise.reject(new DOMException("Fixture native rejection", "NotSupportedError"));

@@ -2,14 +2,15 @@
 import { chromium, expect } from "@playwright/test";
 
 const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH,
-  args: ["--mute-audio"],
+  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+  args: ["--no-sandbox", "--mute-audio", "--disable-dev-shm-usage", "--disable-gpu"],
 });
 const origin = "http://127.0.0.1:4173";
 try {
   for (const mode of ["end", "drop", "stall"]) {
     const page = await browser.newPage();
     await page.addInitScript((mode) => {
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
       window.nativeRadioPlayed = false;
       const play = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = async function () {

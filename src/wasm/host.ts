@@ -204,7 +204,12 @@ export class WasmPluginHost {
     }
 
     for (const entry of bundled) {
-      const isProvider = Boolean(entry.manifest.provider);
+      const mf = entry.manifest;
+      mf.permissions = Array.isArray(mf.permissions) ? mf.permissions : [];
+      mf.events = Array.isArray(mf.events) ? mf.events : [];
+      mf.commands = Array.isArray(mf.commands) ? mf.commands : [];
+      mf.fields = Array.isArray(mf.fields) ? mf.fields : [];
+      const isProvider = Boolean(mf.provider);
       const defaultEnabled = !isProvider; // hook/viz plugins enabled by default; providers lazy-load on use
       const enabled = entry.id in this.enabledMap ? this.enabledMap[entry.id] : defaultEnabled;
       this.entries.set(entry.id, {
@@ -505,7 +510,7 @@ export class WasmPluginHost {
     if (typeof Worker === "undefined") return;
     for (const m of this.entries.values()) {
       if (!m.enabled || m.entry.manifest.provider) continue;
-      if (!m.entry.manifest.events.includes(event)) continue;
+      if (!(m.entry.manifest.events ?? []).includes(event)) continue;
       void this.invoke(m.entry.id, event, payload, 5000).catch((e) => {
         this.emitLog(m.entry.id, `${event}: ${e instanceof Error ? e.message : String(e)}`);
       });

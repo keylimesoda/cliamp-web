@@ -19,14 +19,18 @@ describe("Playlist", () => {
   });
   it("retains the exact shuffled order, moved queue and modes across serialization", () => {
     const p = new Playlist(); p.load(tracks(6), 2); p.setShuffle("on"); p.setRepeat("all");
-    p.queueToggle(p.displayAt(4)); p.queueToggle(p.displayAt(5)); p.queueMove(0, 1);
+    // Queue tracks at display slots 4 and 5 (never display slot 1) so play-once
+    // deduplication against order[1] does not depend on random shuffle order.
+    const qA = p.indexAtDisplay(4);
+    const qB = p.indexAtDisplay(5);
+    p.queueToggle(4); p.queueToggle(5); p.queueMove(0, 1);
     const saved = p.exportState();
     const restored = new Playlist(); restored.restoreState(JSON.parse(JSON.stringify(saved)));
     expect(restored.exportState()).toEqual(saved);
     p.reverse(); p.queueClear(); // exported arrays must remain independent
     expect(restored.exportState()).toEqual(saved);
-    restored.next(); expect(restored.currentTrack?.path).toBe("t5");
-    restored.next(); expect(restored.currentTrack?.path).toBe("t4");
+    restored.next(); expect(restored.currentTrack?.path).toBe(`t${qB}`);
+    restored.next(); expect(restored.currentTrack?.path).toBe(`t${qA}`);
     restored.next(); expect(restored.currentTrack?.path).toBe(saved.tracks[saved.order[1]].path);
   });
   it.each([

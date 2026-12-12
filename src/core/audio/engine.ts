@@ -187,6 +187,29 @@ export class AudioEngine {
       prev.connect(rg);
       prev = rg;
 
+      // Optional true L/R stereo tap for the Stereo visualizer.
+      // Route through an explicit 2-channel "speakers" node so mono sources
+      // upmix cleanly to both L and R (matching real speaker output).
+      if (typeof ctx.createChannelSplitter === "function") {
+        const stereoTap = ctx.createGain();
+        stereoTap.channelCount = 2;
+        stereoTap.channelCountMode = "explicit";
+        stereoTap.channelInterpretation = "speakers";
+        const splitter = ctx.createChannelSplitter(2);
+        const left = ctx.createAnalyser();
+        const right = ctx.createAnalyser();
+        left.fftSize = 512;
+        right.fftSize = 512;
+        prev.connect(stereoTap);
+        stereoTap.connect(splitter);
+        splitter.connect(left, 0);
+        splitter.connect(right, 1);
+        this.leftAnalyser = left;
+        this.rightAnalyser = right;
+        this.stereoBufL = new Float32Array(left.fftSize);
+        this.stereoBufR = new Float32Array(right.fftSize);
+      }
+
       // Side-tap mono downmix analyser for spectrum & waveform visualizers,
       // keeping the main signal path cleanly stereo.
       const analyserMix = ctx.createGain();
@@ -198,22 +221,6 @@ export class AudioEngine {
       analyser.fftSize = FFT_SIZE;
       prev.connect(analyserMix);
       analyserMix.connect(analyser);
-
-      // Optional true L/R stereo tap for the Stereo visualizer.
-      if (typeof ctx.createChannelSplitter === "function") {
-        const splitter = ctx.createChannelSplitter(2);
-        const left = ctx.createAnalyser();
-        const right = ctx.createAnalyser();
-        left.fftSize = 512;
-        right.fftSize = 512;
-        prev.connect(splitter);
-        splitter.connect(left, 0);
-        splitter.connect(right, 1);
-        this.leftAnalyser = left;
-        this.rightAnalyser = right;
-        this.stereoBufL = new Float32Array(left.fftSize);
-        this.stereoBufR = new Float32Array(right.fftSize);
-      }
 
       const volume = ctx.createGain();
       this.volumeGain = volume;
