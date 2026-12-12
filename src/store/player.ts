@@ -39,6 +39,7 @@ import { useListening } from "./listening";
 import { findProgress, isSpokenTrack, listeningKey, resumePosition } from "../core/listening";
 import { PlaybackRecovery, type RecoveryStatus } from "../core/audio/recovery";
 import { UnsupportedStreamFormatError } from "../core/audio/stream-error";
+import { probeReplayGain, type ReplayGainMode } from "../core/replaygain";
 
 // ---- module singletons (not reactive) --------------------------------
 let engine: AudioEngine | null = null;
@@ -161,6 +162,7 @@ interface PersistedSettings {
   shuffle?: ShuffleMode;
   repeat?: RepeatMode;
   theme?: string;
+  replayGainMode?: ReplayGainMode;
 }
 interface PersistedResume {
   track: Track;
@@ -199,6 +201,7 @@ function persistSettings(): void {
     shuffle: s.shuffle,
     repeat: s.repeat,
     theme: s.theme,
+    replayGainMode: s.replayGainMode,
   } satisfies PersistedSettings);
 }
 function persistSession(): void {
@@ -239,6 +242,7 @@ export interface PlayerState {
   volumeDb: number;
   muted: boolean;
   replayGainDb: number;
+  replayGainMode: ReplayGainMode;
   speed: number;
   spokenSpeed: number;
   mono: boolean;
@@ -285,6 +289,7 @@ export interface PlayerState {
   setVolume: (db: number) => void;
   setMuted: (muted: boolean) => void;
   setReplayGainDb: (db: number) => void;
+  setReplayGainMode: (mode: ReplayGainMode) => void;
   setSpeed: (s: number) => void;
   setMono: (on: boolean) => void;
   setEqGains: (gains: number[]) => void;
@@ -474,6 +479,15 @@ async function playSource(track: Track, src: ResolvedSource, startAtSec: number,
   syncMediaSession();
   void armNextGapless();
   persistSession();
+
+  // Apply ReplayGain 2.0 normalization via upstream Go Core when enabled.
+  eng.setReplayGainDb?.(0);
+  const rgMode = usePlayerStore.getState().replayGainMode;
+  if (rgMode !== "off" && !track.live && !track.stream) {
+    void probeReplayGain(src.url, rgMode, 0).then((res) => {
+      if (generation === playGeneration && res.ok) eng.setReplayGainDb?.(res.db);
+    });
+  }
 }
 
 function onVisibility(): void {
@@ -491,6 +505,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   volumeDb: 0,
   muted: false,
   replayGainDb: 0,
+  replayGainMode: "off",
   speed: 1,
   spokenSpeed: 1,
   mono: false,
@@ -582,6 +597,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
         mono: saved.mono ?? false,
         eqGains: gains,
         eqPreset: saved.eqPreset ?? "Flat",
+        replayGainMode: saved.replayGainMode === "track" || saved.replayGainMode === "album" ? saved.replayGainMode : "off",
         customEqGains: custom,
         shuffle,
         repeat,
@@ -762,7 +778,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     if (!get().booted) await get().boot();
     const pl = playlist!;
     saveProgress();
-    if ((pl.currentTrack?.path !== get().track?.path && !pl.queueCount) ? Boolean(pl.currentTrack) : pl.next()) {
+    if ((pl.currentTrack?.path !== get().track?.path && !pl.queueCount) ? Boolean(pl.currentTrack) : pl.skip()) {
       const t = pl.currentTrack!;
       syncPlaylistUI();
       await get().playTrack(t);
@@ -790,6 +806,11 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   },
   setReplayGainDb(db) {
     engine?.setReplayGainDb(db);
+  },
+  setReplayGainMode(mode) {
+    set({ replayGainMode: mode });
+    if (mode === "off") engine?.setReplayGainDb(0);
+    persistSettings();
   },
   setSpeed(s) {
     if (!Number.isFinite(s)) return;

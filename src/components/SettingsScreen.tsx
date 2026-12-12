@@ -12,6 +12,8 @@ import type { PluginInfo } from "../wasm/host";
 export default function SettingsScreen() {
   const theme = usePlayerStore((s) => s.theme);
   const setTheme = usePlayerStore((s) => s.setTheme);
+  const replayGainMode = usePlayerStore((s) => s.replayGainMode);
+  const setReplayGainMode = usePlayerStore((s) => s.setReplayGainMode);
   const colors = THEMES[theme] ?? THEMES.winamp;
   const plugins = usePluginStore((s) => s.plugins);
   const logs = usePluginStore((s) => s.logs);
@@ -53,6 +55,18 @@ export default function SettingsScreen() {
                 {name.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ")}
               </option>
             ))}
+          </select>
+        </div>
+        <div className="theme-picker">
+          <label htmlFor="rg-picker">ReplayGain</label>
+          <select
+            id="rg-picker"
+            value={replayGainMode}
+            onChange={(e) => setReplayGainMode(e.target.value as "off" | "track" | "album")}
+          >
+            <option value="off">Off</option>
+            <option value="track">Track</option>
+            <option value="album">Album</option>
           </select>
         </div>
         <div className="theme-preview" aria-hidden="true" style={{ background: colors.bg, color: colors.brightFg }}>

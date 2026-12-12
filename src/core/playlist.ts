@@ -180,18 +180,37 @@ export class Playlist {
   // ---- transport ------------------------------------------------------
 
   /**
-   * Advance. Returns false when playback should stop (queue exhausted,
-   * repeat off, end reached).
+   * Auto-advance on natural track end (honors Repeat-One).
+   * Returns false when playback should stop (queue exhausted, repeat off, end reached).
    */
   next(): boolean {
+    return this.advance(false);
+  }
+
+  /**
+   * Explicit user Next (breaks out of Repeat-One like upstream cliamp f852fb02).
+   */
+  skip(): boolean {
+    return this.advance(true);
+  }
+
+  private advance(userSkip: boolean): boolean {
     if (this.pos === -1) return false;
     if (this.queue.length > 0) {
       const idx = this.queue.shift()!;
-      this.queuedCurrent = idx;
+      // Upstream f8a6f34c: if the queued track is already next in play order,
+      // advance pos so it plays once instead of twice back-to-back.
+      const nextPos = this.pos + 1;
+      if (nextPos < this.order.length && this.order[nextPos] === idx) {
+        this.queuedCurrent = -1;
+        this.pos = nextPos;
+      } else {
+        this.queuedCurrent = idx;
+      }
       this.dirty();
       return true;
     }
-    if (this.repeatMode === "one") {
+    if (this.repeatMode === "one" && !userSkip) {
       this.queuedCurrent = -1;
       // Replay the album cursor after queued tracks, matching native cliamp.
       this.dirty();

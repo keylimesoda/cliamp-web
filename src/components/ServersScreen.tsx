@@ -101,7 +101,17 @@ export default function ServersScreen() {
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               style={inputStyle}
             />
-            {editing === "audiobookshelf" && <input type="password" disabled={busy} placeholder="API token (optional with username/password)" aria-label="API token" value={form.token || ""} onChange={(e) => setForm({ ...form, token: e.target.value })} style={inputStyle} />}
+            {(editing === "audiobookshelf" || editing === "jellyfin" || editing === "emby") && (
+              <input
+                type="password"
+                disabled={busy}
+                placeholder="API token (optional with username/password)"
+                aria-label="API token"
+                value={form.token || ""}
+                onChange={(e) => setForm({ ...form, token: e.target.value })}
+                style={inputStyle}
+              />
+            )}
             {error && <div role="alert">{error}</div>}
             <div style={{ display: "flex", gap: "var(--gap)" }}>
               <button type="submit" disabled={busy} className="btn-accent" style={{ flex: 1 }}>

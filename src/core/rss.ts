@@ -1,7 +1,9 @@
 /**
- * Minimal RSS/Atom feed parser for podcast episodes. Parses the XML with
- * DOMParser and extracts each playable episode (enclosure URL, title,
- * GUID, duration, publication date). No external dependencies.
+ * RSS feed parser for podcast episodes, matching upstream resolve/feed.go:
+ * - Decodes HTML entities embedded inside CDATA titles
+ * - Parses RFC 822 US named timezone offsets (EST/EDT/CST/CDT/MST/MDT/PST/PDT)
+ * - Sorts stably newest-first BEFORE capping at `limit` (default 300)
+ * - Rejects empty/blank duration strings cleanly
  */
 import type { Track } from "./types";
 
@@ -14,6 +16,40 @@ export interface FeedInfo {
 const ITUNES_NS = "http://www.itunes.com/dtds/podcast-1.0.dtd";
 const MEDIA_NS = "http://search.yahoo.com/mrss/";
 const ATOM_NS = "http://www.w3.org/2005/Atom";
+
+const RFC822_OFFSETS: Record<string, string> = {
+  EST: "-0500", EDT: "-0400",
+  CST: "-0600", CDT: "-0500",
+  MST: "-0700", MDT: "-0600",
+  PST: "-0800", PDT: "-0700",
+  UT: "+0000", GMT: "+0000", UTC: "+0000",
+};
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+  ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", hellip: "…",
+};
+
+export function decodeHtmlEntities(s: string): string {
+  if (!s.includes("&")) return s;
+  return s.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (m, code: string) => {
+    if (code.startsWith("#x") || code.startsWith("#X")) {
+      const n = parseInt(code.slice(2), 16);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+    }
+    if (code.startsWith("#")) {
+      const n = parseInt(code.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+    }
+    return NAMED_ENTITIES[code] ?? m;
+  });
+}
+
+function parsePubDateMs(raw?: string): number {
+  if (!raw) return Number.NaN;
+  const normalized = raw.trim().replace(/\b(EST|EDT|CST|CDT|MST|MDT|PST|PDT|UT|GMT|UTC)\b$/, (z) => RFC822_OFFSETS[z] ?? z);
+  return Date.parse(normalized);
+}
 
 function text(el: Element | null | undefined, ...names: string[]): string | undefined {
   if (!el) return undefined;
@@ -31,6 +67,7 @@ function textNS(el: Element, ns: string, local: string): string | undefined {
 export function parseDuration(raw?: string): number | undefined {
   if (!raw) return undefined;
   const s = raw.trim();
+  if (!s) return undefined;
   if (/^\d+(\.\d+)?$/.test(s)) return Math.round(parseFloat(s));
   if (/^\d+(?::\d{1,2}){1,2}$/.test(s)) {
     const parts = s.split(":").map(Number);
@@ -44,7 +81,7 @@ export function parseDuration(raw?: string): number | undefined {
     return h * 3600 + m * 60 + sec;
   }
   const m = s.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
-  if (m) {
+  if (m && (m[1] !== undefined || m[2] !== undefined || m[3] !== undefined)) {
     const h = Number(m[1] ?? 0);
     const mm = Number(m[2] ?? 0);
     const sec = Number(m[3] ?? 0);
@@ -54,9 +91,8 @@ export function parseDuration(raw?: string): number | undefined {
 }
 
 /**
- * Parse a podcast RSS feed. Returns the show title and up to `limit`
- * playable episodes in feed order (newest first for most feeds).
- * Episodes without an audio enclosure are skipped.
+ * Parse a podcast RSS feed. Returns the show title and up to `limit` newest
+ * playable episodes (stably sorted newest-first, matching upstream resolve/feed.go).
  */
 export function parseFeed(xml: string, feedUrl: string, showTitle: string, limit = 300): FeedInfo {
   const doc = new DOMParser().parseFromString(xml, "text/xml");
@@ -64,19 +100,21 @@ export function parseFeed(xml: string, feedUrl: string, showTitle: string, limit
     throw new Error("invalid feed XML");
   }
   const channel = doc.getElementsByTagName("channel").item(0);
-  const title = channel ? text(channel, "title") ?? showTitle : showTitle;
+  const rawTitle = channel ? text(channel, "title") ?? showTitle : showTitle;
+  const title = decodeHtmlEntities(rawTitle);
   const description = channel ? text(channel, "description") : undefined;
 
   const items = Array.from(doc.getElementsByTagName("item"));
-  const episodes: Track[] = [];
-  for (const item of items) {
+  const parsed: { track: Track; pubMs: number; index: number }[] = [];
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
     const enclosure = item.getElementsByTagName("enclosure").item(0);
     const url = enclosure?.getAttribute("url")?.trim();
-    if (!url) continue;
-    const type = enclosure?.getAttribute("type") ?? "";
-    // only audio enclosures
-    if (type && !type.startsWith("audio/")) continue;
-    const epTitle = text(item, "title") ?? "(untitled episode)";
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    const type = (enclosure?.getAttribute("type") ?? "").toLowerCase();
+    // Accept audio/*, application/ogg, or untyped enclosures.
+    if (type && !type.startsWith("audio/") && type !== "application/ogg" && type !== "application/octet-stream") continue;
+    const epTitle = decodeHtmlEntities(text(item, "title") ?? "(untitled episode)");
     const guid =
       textNS(item, ITUNES_NS, "guid") ??
       text(item, "guid") ??
@@ -90,22 +128,39 @@ export function parseFeed(xml: string, feedUrl: string, showTitle: string, limit
         mediaContent?.getAttribute("duration") ??
         undefined,
     );
-    episodes.push({
-      path: url,
-      title: epTitle,
-      artist: title,
-      feed: feedUrl,
-      guid,
-      durationSecs: duration,
-      provider: "podcast",
-      kind: "podcast",
-      providerMeta: {
-        feedUrl,
-        pubDate,
-        enclosureType: type,
+    parsed.push({
+      track: {
+        path: url,
+        title: epTitle,
+        artist: title,
+        feed: feedUrl,
+        guid,
+        durationSecs: duration,
+        provider: "podcast",
+        kind: "podcast",
+        providerMeta: {
+          feedUrl,
+          pubDate,
+          enclosureType: type,
+        },
       },
+      pubMs: parsePubDateMs(pubDate),
+      index: idx,
     });
-    if (episodes.length >= limit) break;
   }
-  return { title, description, episodes };
+
+  // Sort stably newest-first before capping at `limit` (handles oldest-first feeds).
+  parsed.sort((a, b) => {
+    const aValid = Number.isFinite(a.pubMs);
+    const bValid = Number.isFinite(b.pubMs);
+    if (aValid && bValid && a.pubMs !== b.pubMs) return b.pubMs - a.pubMs;
+    if (aValid !== bValid) return aValid ? -1 : 1;
+    return a.index - b.index;
+  });
+
+  return {
+    title,
+    description,
+    episodes: parsed.slice(0, limit).map((e) => e.track),
+  };
 }

@@ -132,7 +132,9 @@ interface AppleSearch {
   collectionName: string;
   artistName?: string;
   feedUrl?: string;
+  artworkUrl600?: string;
   artworkUrl512?: string;
+  artworkUrl100?: string;
   primaryGenreName?: string;
 }
 
@@ -152,7 +154,7 @@ function fromSearch(r: AppleSearch): PodcastShow {
     name: r.collectionName,
     artist: r.artistName,
     feedUrl: r.feedUrl,
-    artworkUrl: r.artworkUrl512,
+    artworkUrl: r.artworkUrl600 ?? r.artworkUrl512 ?? r.artworkUrl100,
     genre: r.primaryGenreName,
   };
 }

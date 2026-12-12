@@ -16,7 +16,13 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+      - name: Install wasm32-unknown-unknown Rust target
+        run: rustup target add wasm32-unknown-unknown
       - run: npm ci
+      - run: npm run build:wasm
       - run: npm test
       - run: node --test scripts/safebrowsing-proto.test.mjs
       - run: npm run build

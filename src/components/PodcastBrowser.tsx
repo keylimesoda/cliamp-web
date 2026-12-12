@@ -1,6 +1,6 @@
 import SubscribedShows from "./SubscribedShows";
 import ProgressLabel from "./ProgressLabel";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { APPLE_CATEGORIES, podcastBrowse, type PodcastShow } from "../providers/podcast";
 import { usePlayerStore } from "../store/player";
 import { useFavoritesStore } from "../store/favorites";
@@ -39,7 +39,42 @@ export default function PodcastBrowser({ initialShow = null }: PodcastBrowserPro
   const favorites = useFavoritesStore();
   const prefs = usePodcastPrefs();
   const [view, setView] = useState<View>(() => initialShow ? { kind: "show", show: initialShow } : { kind: "home" });
-  const [query, setQuery] = useState("");
+  const [queryInput, setQueryInput] = useState("");
+  const [subError, setSubError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (!trimmed) {
+      setView((v) => (v.kind === "search" ? { kind: "home" } : v));
+      return;
+    }
+    if (/^https?:\/\//i.test(trimmed)) return;
+    const t = setTimeout(() => setView({ kind: "search", query: trimmed }), 250);
+    return () => clearTimeout(t);
+  }, [queryInput]);
+
+  const toggleShowSub = async (s: PodcastShow) => {
+    setSubError(null);
+    let feedUrl = s.feedUrl;
+    let artworkUrl = s.artworkUrl;
+    let name = s.name;
+    if (!feedUrl && s.collectionId) {
+      try {
+        const looked = await podcastBrowse.lookupShow(s.collectionId);
+        feedUrl = looked.feedUrl;
+        artworkUrl = artworkUrl ?? looked.artworkUrl;
+        name = looked.name || name;
+      } catch (e) {
+        setSubError(e instanceof Error ? e.message : "Could not resolve show feed");
+        return;
+      }
+    }
+    if (!feedUrl) {
+      setSubError("Show has no RSS feed URL");
+      return;
+    }
+    prefs.toggleSub({ feedUrl, name, collectionId: s.collectionId, artworkUrl });
+  };
 
   const chart = useAsync(
     () => (view.kind === "home" ? podcastBrowse.listTopChart("us", 100) : Promise.resolve([])),
@@ -110,28 +145,42 @@ export default function PodcastBrowser({ initialShow = null }: PodcastBrowserPro
       </div>
 
       {view.kind !== "show" && (
-        <input
-          type="search"
-          value={query}
-          placeholder="Search shows…"
-          onChange={(e) => {
-            const q = e.target.value;
-            setQuery(q);
-            setView(q.trim() ? { kind: "search", query: q } : { kind: "home" });
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = queryInput.trim();
+            if (/^https?:\/\//i.test(trimmed)) {
+              openShow({ collectionId: 0, name: trimmed, feedUrl: trimmed });
+            } else if (trimmed) {
+              setView({ kind: "search", query: trimmed });
+            }
           }}
-          style={{
-            width: "100%",
-            minHeight: "var(--tap-min)",
-            padding: "0.5rem 0.8rem",
-            fontFamily: "inherit",
-            fontSize: "var(--fs-md)",
-            color: "var(--text)",
-            background: "var(--bg-sunken)",
-            border: "1px solid var(--border)",
-            borderRadius: "var(--radius)",
-          }}
-        />
+          style={{ display: "flex", gap: "var(--gap-sm)" }}
+        >
+          <input
+            type="search"
+            value={queryInput}
+            placeholder="Search shows or paste RSS feed URL…"
+            onChange={(e) => setQueryInput(e.target.value)}
+            style={{
+              flex: 1,
+              minHeight: "var(--tap-min)",
+              padding: "0.5rem 0.8rem",
+              fontFamily: "inherit",
+              fontSize: "var(--fs-md)",
+              color: "var(--text)",
+              background: "var(--bg-sunken)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius)",
+            }}
+          />
+          {/^https?:\/\//i.test(queryInput.trim()) && (
+            <button type="submit" className="btn-accent">Open Feed</button>
+          )}
+        </form>
       )}
+
+      {subError ? <div className="status-row is-error" role="alert">ERR: {subError}</div> : null}
 
       {listError ? <div className="status-row is-error">ERR: {listError}</div> : null}
       {view.kind === "show" && episodes.error ? (
@@ -160,17 +209,17 @@ export default function PodcastBrowser({ initialShow = null }: PodcastBrowserPro
                   <span className="marker" aria-hidden>▸</span>
                   <span className="title">{s.name}</span>
                   <span className="dur">{s.genre ?? ""}</span>
-                  <span
-                    className={"save-toggle" + (prefs.isSubscribed(s.feedUrl ?? "") ? " is-fav" : "")}
+                  <button
+                    type="button"
+                    className={"save-toggle" + ((s.feedUrl && prefs.isSubscribed(s.feedUrl)) || prefs.subs.some((x) => s.collectionId && x.collectionId === s.collectionId) ? " is-fav" : "")}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (s.feedUrl) prefs.toggleSub({ feedUrl: s.feedUrl, name: s.name, collectionId: s.collectionId, artworkUrl: s.artworkUrl });
+                      void toggleShowSub(s);
                     }}
-                    role="button"
-                    aria-label={prefs.isSubscribed(s.feedUrl ?? "") ? "Unsubscribe" : "Subscribe"}
+                    aria-label={((s.feedUrl && prefs.isSubscribed(s.feedUrl)) || prefs.subs.some((x) => s.collectionId && x.collectionId === s.collectionId)) ? "Unsubscribe" : "Subscribe"}
                   >
-                    {prefs.isSubscribed(s.feedUrl ?? "") ? "♥" : "♡"}
-                  </span>
+                    {((s.feedUrl && prefs.isSubscribed(s.feedUrl)) || prefs.subs.some((x) => s.collectionId && x.collectionId === s.collectionId)) ? "♥" : "♡"}
+                  </button>
                 </div>
               ))}
               {chart.busy ? <Row label="loading top shows…" /> : null}
@@ -198,17 +247,17 @@ export default function PodcastBrowser({ initialShow = null }: PodcastBrowserPro
                 <span className="marker" aria-hidden>▸</span>
                 <span className="title">{s.name}</span>
                 <span className="dur">{s.genre ?? ""}</span>
-                <span
+                <button
+                  type="button"
                   className={"save-toggle" + (prefs.isSubscribed(s.feedUrl ?? "") ? " is-fav" : "")}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (s.feedUrl) prefs.toggleSub({ feedUrl: s.feedUrl, name: s.name, collectionId: s.collectionId, artworkUrl: s.artworkUrl });
+                    void toggleShowSub(s);
                   }}
-                  role="button"
                   aria-label={prefs.isSubscribed(s.feedUrl ?? "") ? "Unsubscribe" : "Subscribe"}
                 >
                   {prefs.isSubscribed(s.feedUrl ?? "") ? "♥" : "♡"}
-                </span>
+                </button>
               </div>
             ))}
             {!listBusy && showList.length === 0 ? <Row label="no shows" /> : null}
@@ -221,7 +270,18 @@ export default function PodcastBrowser({ initialShow = null }: PodcastBrowserPro
           <div className="list">
             {episodes.busy ? <Row label="loading episodes…" /> : null}
             {!episodes.busy && episodes.data && episodes.data.length > 0 ? (
-              <Row label={`▶ Play all (${episodes.data.length})`} hint="queue" onClick={() => playAll(episodes.data!)} />
+              <div style={{ display: "flex", gap: "var(--gap-sm)" }}>
+                <button type="button" className="btn-accent" style={{ flex: 1 }} onClick={() => playAll(episodes.data!)}>
+                  ▶ Play all ({episodes.data.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleShowSub(view.show)}
+                  aria-label={prefs.isSubscribed(view.show.feedUrl ?? "") ? "Unsubscribe" : "Subscribe"}
+                >
+                  {prefs.isSubscribed(view.show.feedUrl ?? "") ? "♥ Subscribed" : "♡ Subscribe"}
+                </button>
+              </div>
             ) : null}
             {(episodes.data ?? []).map((t, i) => (
               <div className="row" key={t.guid ?? t.path + i} onClick={() => playEpisode(t)} role="button" aria-label={t.title}>
