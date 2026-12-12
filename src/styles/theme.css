@@ -1192,7 +1192,7 @@ select {
 }
 .spoken-speed:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .immersive-app.is-spoken { grid-template-rows: 22px 22px 5px minmax(0, 1fr) 5px 28px var(--tap-min) 8px; }
-.immersive-app.is-spoken .immersive-controls { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.immersive-app.is-spoken .immersive-controls { grid-template-columns: repeat(9, minmax(0, 1fr)); }
 .immersive-app.is-spoken .immersive-controls button { min-height: var(--tap-min); height: var(--tap-min); }
 .immersive-app .spoken-speed { width: 100%; }
 @media (max-width: 680px) {
@@ -1201,7 +1201,7 @@ select {
   .transport-row.is-spoken > .transport { grid-column: 1 / -1; grid-row: 2; gap: 2px; }
   .transport-row.is-spoken .transport button { min-width: var(--tap-min); padding-inline: 0.3rem; }
   .immersive-app.is-spoken { grid-template-rows: 22px 22px 5px minmax(0, 1fr) 5px 28px calc(var(--tap-min) * 2 + 4px) 8px; }
-  .immersive-app.is-spoken .immersive-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .immersive-app.is-spoken .immersive-controls { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 .transport-row > .compact-more-toggle {
@@ -1261,6 +1261,10 @@ select {
   max-width: none;
   padding: 0;
   grid-template-rows: minmax(0, 1fr);
+  cursor: pointer;
+}
+.immersive-app.is-pure .viz-wrap {
+  pointer-events: none;
 }
 .visualizer.is-none {
   opacity: 0.25;
@@ -1330,7 +1334,7 @@ select {
 .immersive-controls {
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
 }
 

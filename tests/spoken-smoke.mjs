@@ -106,7 +106,17 @@ try {
   await page.getByRole("combobox", { name: "Playback speed" }).selectOption("1.25");
   await expect(page.getByRole("combobox", { name: "Playback speed" })).toHaveValue("1.25");
   await page.screenshot({ path: screenshots + "/spoken-immersive-804x638.png" });
-  await page.setViewportSize({ width: 360, height: 740 });
+  for (const vp of [{ width: 804, height: 638 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(vp);
+    const controls = page.locator(".immersive-controls > *");
+    const count = await controls.count();
+    expect(count).toBe(9);
+    for (let i = 0; i < count; i++) {
+      const box = await controls.nth(i).boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 1);
+    }
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await button("Exit immersive visualizer").tap();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

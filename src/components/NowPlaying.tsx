@@ -95,7 +95,12 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
           role="button"
           tabIndex={0}
           aria-label="Exit pure fullscreen visualizer"
-          onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter" || e.key === " ") setPureVis(false); }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setPureVis(false);
+            }
+          }}
         >
           <Visualizer immersive />
         </div>

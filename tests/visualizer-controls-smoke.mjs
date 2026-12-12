@@ -61,6 +61,23 @@ try {
   await full.tap(); await expect(page.locator(".immersive-app")).toBeVisible();
   await expectMode("Bars"); await expect(full).toHaveCount(0);
   await expect(page.locator(".viz-name, .visualizer-picker")).toHaveCount(0);
+  const checkImmersiveFit = async () => {
+    const vp = page.viewportSize();
+    const controls = page.locator(".immersive-controls > *");
+    const count = await controls.count();
+    expect(count).toBeGreaterThanOrEqual(6);
+    for (let i = 0; i < count; i++) {
+      const box = await controls.nth(i).boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 1);
+    }
+  };
+  await checkImmersiveFit();
+  await button("Pure fullscreen visualizer").tap();
+  await expect(page.locator(".immersive-app.is-pure")).toBeVisible();
+  await page.locator(".immersive-app.is-pure").tap({ position: { x: 100, y: 100 } });
+  await expect(page.locator(".immersive-app.is-pure")).toHaveCount(0);
   await canvas.tap({ position: { x: 130, y: 30 } }); await expectMode("BarsDot");
   await canvas.press("Enter"); await expectMode("Rain");
   await canvas.press("Space"); await expectMode("BarsOutline");
@@ -77,6 +94,7 @@ try {
   await checkClose("360x740");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await full.tap(); await expect(page.locator(".immersive-app")).toBeVisible();
+  await checkImmersiveFit();
   await button("Exit immersive visualizer").tap();
   await page.screenshot({ path: screenshotDir + "/visualizer-controls-360x740.png" });
   await page.setViewportSize({ width: 804, height: 638 });
