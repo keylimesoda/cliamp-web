@@ -42,6 +42,8 @@ import { makeEthereal } from "./impl/ethereal";
 export interface VizEntry {
   name: string;
   make: () => Visualizer;
+  /** Optional upstream ABI 1 Wasm visualizer plugin ID (e.g. "spectrum" -> Prism). */
+  wasmPluginId?: string;
 }
 
 export const VISUALIZERS: VizEntry[] = [
@@ -79,5 +81,6 @@ export const VISUALIZERS: VizEntry[] = [
   { name: "RedSector", make: makeRedSector },
   { name: "YinYang", make: makeYinYang },
   { name: "Ethereal", make: makeEthereal },
+  { name: "Prism", make: makeNone, wasmPluginId: "spectrum" },
   { name: "None", make: makeNone },
 ];

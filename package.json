@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
+    "build:wasm": "node scripts/build-wasm-plugins.mjs",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "build:qobuz-test": "node scripts/qobuz-bootstrap.mjs && npm run build",
     "preview": "vite preview",

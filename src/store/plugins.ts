@@ -1,123 +1,138 @@
 /**
- * Plugin store — React-facing wrapper around the Lua plugin host.
- *
- * Wires the host to the player through a bridge, loads the bundled plugins,
- * and dispatches player events (track.change, playback.state, track.scrobble,
- * app.start) to the plugins. Exposes the plugin list, transient status
- * messages (cliamp.message / cliamp.notify), and plugin logs to the UI.
+ * Plugin store — boots the browser Wasm ABI 1 plugin host, loads bundled
+ * upstream .wasm plugins, bridges player/history/theme state, dispatches
+ * upstream lifecycle events, and persists toggles & plugin config.
  */
 import { create } from "zustand";
-import { luaHost, toLua, type Message, type PluginMeta } from "../lua/host";
-import { BUNDLED_PLUGINS } from "../lua/plugins";
+import { wasmHost, type HostMessage, type PluginInfo } from "../wasm/host";
 import { usePlayerStore } from "./player";
 import { useHistoryStore } from "./history";
+import { THEMES } from "../themes/engine";
+import { resolveArtworkUrl } from "../core/artwork";
 import type { Track } from "../core/types";
 
-export interface PluginInfo {
-  name: string;
-  meta: PluginMeta;
-  enabled: boolean;
-}
-
-interface PluginState {
+interface PluginStoreState {
   ready: boolean;
   plugins: PluginInfo[];
-  /** Latest transient status message (cliamp.message / cliamp.notify). */
   status: string | null;
-  /** Ring of recent plugin log lines (newest last). */
   logs: string[];
-  init: () => void;
-  toggle: (name: string) => void;
+  init: () => Promise<void>;
+  toggle: (id: string) => void;
+  getConfig: (id: string) => Record<string, string>;
+  setConfig: (id: string, cfg: Record<string, string>) => void;
 }
 
-let initialized = false;
-let lastTrackPath: string | null = null;
-let lastState: string | null = null;
-let lastStreamTitle = "";
-
-function trackToLua(t: Track) {
-  return toLua({
-    title: t.title ?? "",
-    artist: t.artist ?? "",
-    album: t.album ?? "",
-    genre: t.genre ?? "",
-    path: t.path,
-    year: t.year ?? 0,
-    track_number: t.trackNumber ?? 0,
-    duration_secs: t.durationSecs ?? 0,
-    is_stream: !!t.stream,
-    is_live: !!t.live,
-    album_art_url: t.artUrl ?? "",
-  });
-}
+let statusTimer: ReturnType<typeof setTimeout> | null = null;
+const MAX_LOGS = 60;
 
 function timeStamp(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
 }
 
-export const usePluginStore = create<PluginState>()((set, get) => ({
+function toUpstreamTrack(t: Track | null): Record<string, unknown> | null {
+  if (!t) return null;
+  return {
+    title: t.title,
+    artist: t.artist ?? "",
+    album: t.album ?? "",
+    genre: t.genre ?? "",
+    path: t.path,
+    year: t.year ?? 0,
+    track_number: t.trackNumber ?? 0,
+    duration: t.durationSecs ?? 0,
+    stream: !!t.stream,
+    live: !!t.live,
+    album_art_url: resolveArtworkUrl(t.artUrl) ?? "",
+  };
+}
+
+function repeatLabel(r: "off" | "all" | "one"): "Off" | "All" | "One" {
+  return r === "all" ? "All" : r === "one" ? "One" : "Off";
+}
+
+export const usePluginStore = create<PluginStoreState>()((set, get) => ({
   ready: false,
   plugins: [],
   status: null,
   logs: [],
 
-  init() {
-    if (initialized) return;
-    initialized = true;
+  async init() {
+    if (get().ready) return;
 
-    // Bridge: connect the host to the player store (reads + controls).
-    luaHost.setBridge({
-      snapshot() {
+    wasmHost.attachBridge({
+      getPlayerSnapshot() {
         const s = usePlayerStore.getState();
         const t = s.track;
         return {
-          track: t
-            ? {
-                title: t.title ?? "",
-                artist: t.artist ?? "",
-                album: t.album ?? "",
-                genre: t.genre ?? "",
-                path: t.path,
-                year: t.year ?? 0,
-                trackNumber: t.trackNumber ?? 0,
-                durationSecs: t.durationSecs ?? 0,
-                isStream: !!t.stream,
-                isLive: !!t.live,
-                albumArtUrl: t.artUrl ?? "",
-              }
-            : null,
-          streamTitle: t?.streamTitle ?? "",
           state: s.state,
           position: s.position,
           duration: s.duration,
           volumeDb: s.volumeDb,
           speed: s.speed,
           mono: s.mono,
-          repeat: s.repeat,
-          shuffle: s.shuffle,
+          repeat: repeatLabel(s.repeat),
+          shuffle: s.shuffle === "on",
           eqPreset: s.eqPreset,
-          eqGains: s.eqGains,
+          eqGains: [...s.eqGains],
+          streamTitle: t?.streamTitle?.trim() || s.streamTitleOverride || "",
+          track: toUpstreamTrack(t),
+          queue: s.tracks.map((tr) => toUpstreamTrack(tr)!),
         };
       },
-      control(action, args) {
+      getThemeSnapshot() {
+        const themeName = usePlayerStore.getState().theme;
+        const c = THEMES[themeName] ?? THEMES.winamp;
+        return {
+          name: themeName,
+          bg: c.bg,
+          accent: c.accent,
+          bright_fg: c.brightFg,
+          fg: c.fg,
+          green: c.green,
+          yellow: c.yellow,
+          red: c.red,
+        };
+      },
+      control(method, params) {
         const st = usePlayerStore.getState();
-        const num0 = typeof args[0] === "number" ? (args[0] as number) : Number(args[0]);
-        const str0 = typeof args[0] === "string" ? (args[0] as string) : String(args[0] ?? "");
-        switch (action) {
-          case "next": void st.next(); break;
-          case "prev": void st.prev(); break;
-          case "play_pause": void st.toggle(); break;
-          case "stop": st.pause(); break;
-          case "toggle_mono": st.setMono(!st.mono); break;
-          case "set_volume": if (Number.isFinite(num0)) st.setVolume(num0); break;
-          case "set_speed": if (Number.isFinite(num0)) st.setSpeed(num0); break;
-          case "seek": if (Number.isFinite(num0)) st.seek(st.position + num0); break;
-          case "set_stream_title": st.setStreamTitle(str0); break;
-          case "set_eq_preset": st.applyPreset(str0); break;
-          case "set_eq_band": {
-            const band = Math.floor(num0);
-            const gain = Number(args[1]);
+        switch (method) {
+          case "player.next": void st.next(); break;
+          case "player.prev": void st.prev(); break;
+          case "player.play_pause": void st.toggle(); break;
+          case "player.stop": st.stop(); break;
+          case "player.toggle_mono": st.setMono(!st.mono); break;
+          case "player.set_volume": {
+            const db = Number(params.db ?? params.volume);
+            if (Number.isFinite(db)) st.setVolume(db);
+            break;
+          }
+          case "player.set_speed": {
+            const speed = Number(params.speed ?? params.ratio);
+            if (Number.isFinite(speed)) st.setSpeed(speed);
+            break;
+          }
+          case "player.seek": {
+            const delta = Number(params.seconds ?? params.delta ?? params.offset);
+            if (Number.isFinite(delta)) st.seek(st.position + delta);
+            break;
+          }
+          case "player.set_stream_title":
+            st.setStreamTitle(String(params.title ?? ""));
+            break;
+          case "player.set_eq_preset": {
+            const name = String(params.name ?? params.preset ?? "");
+            if (Array.isArray(params.bands) && params.bands.length === 10) {
+              st.setEqGains(params.bands.map(Number));
+            } else if (name) {
+              st.applyPreset(name);
+            }
+            break;
+          }
+          case "player.set_eq_band": {
+            // Upstream ABI 1 uses 1-based band indexing (1..10).
+            const band = Math.floor(Number(params.band)) - 1;
+            const gain = Number(params.db ?? params.gain);
             if (band >= 0 && band < st.eqGains.length && Number.isFinite(gain)) {
               const gains = [...st.eqGains];
               gains[band] = gain;
@@ -129,64 +144,103 @@ export const usePluginStore = create<PluginState>()((set, get) => ({
       },
     });
 
-    // Subscribe to host messages + logs.
-    luaHost.onMessage((m: Message) => set({ status: m.text }));
-    luaHost.onLog((m: Message) => {
-      const line = `[${timeStamp(m.at)}] ${m.text}`;
-      set((s) => ({ logs: [...s.logs.slice(-79), line] }));
+    wasmHost.onMessage((m: HostMessage) => {
+      set({ status: m.text });
+      if (statusTimer) clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => set({ status: null }), 4000);
     });
+    wasmHost.onLog((m: HostMessage) => {
+      const line = `[${timeStamp(m.at)}] ${m.text}`;
+      set((s) => ({ logs: [...s.logs.slice(-(MAX_LOGS - 1)), line] }));
+    });
+    wasmHost.onChange(() => set({ plugins: wasmHost.listPlugins() }));
 
-    // Load the bundled plugins.
-    for (const p of BUNDLED_PLUGINS) luaHost.load(p.source);
-    set({ plugins: luaHost.listPlugins() });
+    await wasmHost.init();
 
-    // Dispatch app.start now that plugins are loaded and the player is booted.
-    luaHost.dispatch("app.start");
+    // Wire player lifecycle events to upstream Wasm plugins.
+    let lastPath: string | null = null;
+    let lastState = "";
+    let lastStreamTitle = "";
+    let lastVol = usePlayerStore.getState().volumeDb;
+    let lastEqPreset = usePlayerStore.getState().eqPreset;
+    let lastMode = `${usePlayerStore.getState().shuffle}:${usePlayerStore.getState().repeat}`;
+    let lastQueueLen = usePlayerStore.getState().queueCount;
 
-    // Track + state changes -> events.
-    const st0 = usePlayerStore.getState();
-    lastTrackPath = st0.track?.path ?? null;
-    lastState = st0.state;
-    lastStreamTitle = st0.track?.streamTitle?.trim()
-      ? st0.track.streamTitle
-      : st0.streamTitleOverride ?? "";
     usePlayerStore.subscribe((s) => {
-      if (s.track && s.track.path !== lastTrackPath) {
-        lastTrackPath = s.track.path;
-        luaHost.dispatch("track.change", trackToLua(s.track));
+      const p = s.track?.path ?? null;
+      const trackData = toUpstreamTrack(s.track);
+      if (p && p !== lastPath) {
+        lastPath = p;
+        wasmHost.dispatch("track.change", trackData ?? {});
       }
-      const streamTitle = s.track?.streamTitle?.trim()
-        ? s.track.streamTitle
-        : s.streamTitleOverride ?? "";
+      const streamTitle = s.track?.streamTitle?.trim() || s.streamTitleOverride || "";
       if (s.state !== lastState || streamTitle !== lastStreamTitle) {
+        const prevState = lastState;
         lastState = s.state;
         lastStreamTitle = streamTitle;
-        luaHost.dispatch("playback.state", toLua({ status: s.state, stream_title: streamTitle }));
+        wasmHost.dispatch("playback.state", {
+          ...(trackData ?? {}),
+          status: s.state,
+          stream_title: streamTitle,
+          position: s.position,
+        });
+        if (s.state === "stopped" && prevState && prevState !== "stopped") {
+          wasmHost.dispatch("playback.stop", trackData ?? {});
+        }
+      }
+      if (s.volumeDb !== lastVol) {
+        lastVol = s.volumeDb;
+        wasmHost.dispatch("player.volume", { volume: s.volumeDb, muted: s.muted });
+      }
+      if (s.eqPreset !== lastEqPreset) {
+        lastEqPreset = s.eqPreset;
+        wasmHost.dispatch("player.eq", { preset: s.eqPreset, bands: s.eqGains });
+      }
+      const modeKey = `${s.shuffle}:${s.repeat}`;
+      if (modeKey !== lastMode) {
+        lastMode = modeKey;
+        wasmHost.dispatch("player.mode", { shuffle: s.shuffle === "on", repeat: repeatLabel(s.repeat) });
+      }
+      if (s.queueCount !== lastQueueLen) {
+        lastQueueLen = s.queueCount;
+        wasmHost.dispatch("queue.change", { count: s.queueCount });
       }
     });
 
-    // Scrobbles -> track.scrobble (new history entry or a dedupe refresh).
-    let h = useHistoryStore.getState();
-    let histCount = h.entries.length;
-    let histTop = h.entries[0]?.path ?? null;
-    let histTopAt = h.entries[0]?.playedAt ?? 0;
-    useHistoryStore.subscribe((hh) => {
-      const top = hh.entries[0];
-      if (hh.entries.length !== histCount || top?.path !== histTop || (top && top.playedAt !== histTopAt)) {
-        histCount = hh.entries.length;
-        histTop = top?.path ?? null;
-        histTopAt = top?.playedAt ?? 0;
-        luaHost.dispatch("track.scrobble");
+    let lastHistoryLen = useHistoryStore.getState().entries.length;
+    let lastHistoryAt = useHistoryStore.getState().entries[0]?.playedAt ?? 0;
+    useHistoryStore.subscribe((hs) => {
+      const top = hs.entries[0];
+      if (!top) return;
+      if (hs.entries.length !== lastHistoryLen || top.playedAt !== lastHistoryAt) {
+        lastHistoryLen = hs.entries.length;
+        lastHistoryAt = top.playedAt;
+        wasmHost.dispatch("track.scrobble", toUpstreamTrack(top.track) ?? {});
       }
     });
 
-    set({ ready: true });
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", () => {
+        wasmHost.dispatch("app.quit", {});
+      });
+    }
+
+    set({ ready: true, plugins: wasmHost.listPlugins() });
+    wasmHost.dispatch("app.start", {});
   },
 
-  toggle(name) {
-    const cur = get().plugins.find((p) => p.name === name);
-    if (!cur) return;
-    luaHost.setEnabled(name, !cur.enabled);
-    set({ plugins: luaHost.listPlugins() });
+  toggle(id: string) {
+    const p = wasmHost.getInfo(id);
+    if (!p) return;
+    wasmHost.setEnabled(id, !p.enabled);
+    set({ plugins: wasmHost.listPlugins() });
+  },
+
+  getConfig(id: string) {
+    return wasmHost.getConfig(id);
+  },
+
+  setConfig(id: string, cfg: Record<string, string>) {
+    wasmHost.setConfig(id, cfg);
   },
 }));

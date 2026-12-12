@@ -3,6 +3,7 @@ import { getEngine, usePlayerStore } from "../store/player";
 import { useVizStore } from "../store/viz";
 import { VISUALIZERS } from "../viz/registry";
 import { drawFrame } from "../viz/draw";
+import { drawWasmVisualFrame, WasmVizSession } from "../viz/wasmViz";
 import { VIZ_COLS, VIZ_ROWS } from "../viz/types";
 import type { VizColors, VizData, Visualizer as Viz } from "../viz/types";
 
@@ -36,7 +37,7 @@ export function immersiveRowsForRect(width: number, height: number): number {
   return Math.max(8, Math.min(64, Math.round((height * VIZ_COLS * CELL_ASPECT) / width)));
 }
 
-function vizData(cols: number, rows: number): VizData {
+function vizData(cols: number, rows: number, colors: VizColors): VizData {
   const st = usePlayerStore.getState();
   const eng = getEngine();
   return {
@@ -47,7 +48,7 @@ function vizData(cols: number, rows: number): VizData {
     playing: st.state === "playing",
     cols,
     rows,
-    colors: readColors(),
+    colors,
   };
 }
 
@@ -57,30 +58,21 @@ interface VisualizerProps {
 }
 
 /**
- * Visualizer — all cliamp visualizer modes, rendered as a character grid.
- *
- * Normal mode preserves the original 80x16 grid. Immersive mode keeps 80
- * columns but derives the row count from the actual display rectangle, then
- * sizes the canvas backing store to the real CSS dimensions. That prevents the
- * old 900x200 bitmap from being stretched into the 804x638 Tesla layout.
+ * Visualizer — all built-in cliamp modes plus upstream Wasm visualizers (Prism).
+ * Sizes the canvas backing store to real CSS dimensions × DPR, caches theme
+ * colors per theme change, and halts rAF completely in None mode.
  */
 export default function Visualizer({ immersive = false, onOpenFull }: VisualizerProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [grid, setGrid] = useState({ cols: VIZ_COLS, rows: VIZ_ROWS });
   const index = useVizStore((s) => s.index);
   const theme = usePlayerStore((s) => s.theme);
-  const name = VISUALIZERS[index]?.name ?? "";
+  const entry = VISUALIZERS[index];
+  const name = entry?.name ?? "";
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-
-    if (!immersive) {
-      canvas.width = 900;
-      canvas.height = 200;
-      setGrid((g) => (g.cols === VIZ_COLS && g.rows === VIZ_ROWS ? g : { cols: VIZ_COLS, rows: VIZ_ROWS }));
-      return;
-    }
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -91,10 +83,15 @@ export default function Visualizer({ immersive = false, onOpenFull }: Visualizer
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
 
-      const rows = immersiveRowsForRect(rect.width, rect.height);
+      const rows = immersive ? immersiveRowsForRect(rect.width, rect.height) : VIZ_ROWS;
       setGrid((g) => (g.cols === VIZ_COLS && g.rows === rows ? g : { cols: VIZ_COLS, rows }));
     };
 
+    if (typeof ResizeObserver === "undefined") {
+      canvas.width = 900;
+      canvas.height = 200;
+      return;
+    }
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     resize();
@@ -103,17 +100,22 @@ export default function Visualizer({ immersive = false, onOpenFull }: Visualizer
 
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) return;
-    const entry = VISUALIZERS[index];
-    if (!entry) return;
-    // Explicitly request the self-hosted canvas font. The animation redraws
-    // continuously, so it picks up the loaded font without a separate rerender.
+    if (!canvas || !entry) return;
+    const ctx = canvas.getContext("2d");
+    ctx?.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Halt rAF loop completely in None mode.
+    if (entry.name === "None") return;
+
     if ("fonts" in document) {
       void document.fonts.load('12px "CLIAMP FreeMono"', "⣿█").catch(() => {});
     }
-    const viz: Viz = entry.make();
-    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
-    viz.init?.(grid.cols, grid.rows);
+
+    const cachedColors = readColors();
+    const wasmSession = entry.wasmPluginId ? new WasmVizSession(entry.wasmPluginId) : null;
+    const viz: Viz | null = wasmSession ? null : entry.make();
+    viz?.init?.(grid.cols, grid.rows);
+
     let raf = 0;
     let last = performance.now();
 
@@ -123,28 +125,33 @@ export default function Visualizer({ immersive = false, onOpenFull }: Visualizer
       const dt = now - last;
       if (dt < interval) return;
       last = now - (dt % interval);
-      const d = vizData(grid.cols, grid.rows);
+
+      const d = vizData(grid.cols, grid.rows, cachedColors);
       d.dt = dt / 1000;
-      if (entry.name !== "None") {
-        try {
+      try {
+        if (wasmSession && ctx) {
+          const wf = wasmSession.requestFrame(grid.rows, grid.cols, d.bands);
+          if (wf) drawWasmVisualFrame(ctx, wf, canvas.width, canvas.height, cachedColors.bg, cachedColors.text);
+        } else if (viz) {
           viz.tick(dt / 1000, d);
-          drawFrame(canvas, viz.render(d), d, d.colors.text);
-        } catch {
-          // A broken frame must never take down the player.
+          drawFrame(canvas, viz.render(d), d, cachedColors.text);
         }
+      } catch {
+        // A broken frame must never take down the player.
       }
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [grid.cols, grid.rows, index, theme]);
+    return () => {
+      cancelAnimationFrame(raf);
+      wasmSession?.destroy();
+    };
+  }, [grid.cols, grid.rows, index, theme, entry]);
 
   return (
     <div className="viz-wrap">
       <canvas
         ref={ref}
-        className={"visualizer" + (immersive ? " is-immersive" : "")}
-        width={immersive ? undefined : 900}
-        height={immersive ? undefined : 200}
+        className={"visualizer" + (immersive ? " is-immersive" : "") + (name === "None" ? " is-none" : "")}
         role="button"
         tabIndex={0}
         aria-label={`Visualizer: ${name}. Tap to switch.`}

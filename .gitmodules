@@ -1,0 +1,9 @@
+[submodule "third_party/cliamp"]
+	path = third_party/cliamp
+	url = https://github.com/bjarneo/cliamp.git
+[submodule "third_party/provider-audiobookshelf"]
+	path = third_party/provider-audiobookshelf
+	url = https://github.com/cliamp/provider-audiobookshelf.git
+[submodule "third_party/provider-lyrion"]
+	path = third_party/provider-lyrion
+	url = https://github.com/cliamp/provider-lyrion.git

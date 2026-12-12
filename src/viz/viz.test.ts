@@ -37,13 +37,13 @@ function frame(t: number): VizData {
 }
 
 describe("visualizer registry", () => {
-  it("lists all 35 modes in cycle order (34 + None)", () => {
-    expect(VISUALIZERS).toHaveLength(35);
+  it("lists all 36 modes in cycle order (34 built-in + Prism Wasm + None)", () => {
+    expect(VISUALIZERS).toHaveLength(36);
     expect(VISUALIZERS[0].name).toBe("Bars");
     expect(VISUALIZERS[VISUALIZERS.length - 1].name).toBe("None");
     const names = VISUALIZERS.map((v) => v.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.slice(-3)).toEqual(["YinYang", "Ethereal", "None"]);
+    expect(names.slice(-4)).toEqual(["YinYang", "Ethereal", "Prism", "None"]);
   });
 
   it.each(["YinYang", "Ethereal"])("%s handles strip, tiny, resized and paused grids", (name) => {
@@ -64,6 +64,7 @@ describe("visualizer registry", () => {
 
   it("every mode renders valid full-grid frames without throwing", () => {
     for (const entry of VISUALIZERS) {
+      if (entry.wasmPluginId) continue;
       const viz = entry.make();
       expect(viz.name).toBe(entry.name);
       viz.init?.(VIZ_COLS, VIZ_ROWS);
@@ -81,7 +82,7 @@ describe("visualizer registry", () => {
 
   it("every non-None mode draws something", () => {
     for (const entry of VISUALIZERS) {
-      if (entry.name === "None") continue;
+      if (entry.name === "None" || entry.wasmPluginId) continue;
       const viz = entry.make();
       viz.init?.(VIZ_COLS, VIZ_ROWS);
       let ink = 0;

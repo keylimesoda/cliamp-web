@@ -5,3 +5,5 @@ dist
 .DS_Store
 coverage
 /public/qobuz-bootstrap.json
+/public/plugins/*.wasm
+/public/wasm/*.wasm

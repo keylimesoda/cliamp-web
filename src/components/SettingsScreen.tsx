@@ -1,10 +1,13 @@
+import { useState } from "react";
 import { usePluginStore } from "../store/plugins";
 import { usePlayerStore } from "../store/player";
 import { THEME_NAMES, THEMES } from "../themes/engine";
+import type { PluginInfo } from "../wasm/host";
 
 /**
- * Appearance settings and Lua plugins share the less frequently used controls.
- * Theme changes apply immediately and use the player's existing persistence.
+ * Appearance settings and upstream cliamp Wasm plugins.
+ * Theme changes apply immediately and persist. Plugin toggles and field
+ * configuration persist in localStorage.
  */
 export default function SettingsScreen() {
   const theme = usePlayerStore((s) => s.theme);
@@ -14,12 +17,28 @@ export default function SettingsScreen() {
   const logs = usePluginStore((s) => s.logs);
   const status = usePluginStore((s) => s.status);
   const toggle = usePluginStore((s) => s.toggle);
+  const getConfig = usePluginStore((s) => s.getConfig);
+  const setConfig = usePluginStore((s) => s.setConfig);
+
+  const [editing, setEditing] = useState<PluginInfo | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+
+  const openConfig = (p: PluginInfo) => {
+    setDraft({ ...getConfig(p.id) });
+    setEditing(p);
+  };
+
+  const saveConfig = () => {
+    if (!editing) return;
+    setConfig(editing.id, draft);
+    setEditing(null);
+  };
 
   return (
     <div className="app">
       <div className="app-titlebar">
         <h1 className="app-title">S E T T I N G S</h1>
-        <span className="screen-label">Appearance &amp; plugins</span>
+        <span className="screen-label">Appearance &amp; Wasm plugins</span>
       </div>
 
       <section className="panel appearance-settings" aria-labelledby="appearance-heading">
@@ -56,39 +75,82 @@ export default function SettingsScreen() {
           </div>
         ) : null}
 
-        <div className="list" style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
-          {plugins.length === 0 ? (
-            <div className="row" style={{ cursor: "default" }}>
-              <span className="marker" aria-hidden>·</span>
-              <span className="title dim">no plugins loaded</span>
+        {editing ? (
+          <form
+            onSubmit={(e) => { e.preventDefault(); saveConfig(); }}
+            style={{ display: "flex", flexDirection: "column", gap: "var(--gap)", padding: "var(--pad)" }}
+          >
+            <div className="screen-label">Configure {editing.name}</div>
+            {editing.fields.map((f) => (
+              <label key={f.key} style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+                <span>{f.label}</span>
+                <input
+                  type={f.secret ? "password" : "text"}
+                  value={draft[f.key] ?? ""}
+                  onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
+                  style={{
+                    minHeight: "var(--tap-min)",
+                    padding: "0.4rem 0.7rem",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "var(--fs-md)",
+                    color: "var(--text)",
+                    background: "var(--bg-sunken)",
+                    border: "1px solid var(--border)",
+                    borderRadius: "var(--radius)",
+                  }}
+                />
+              </label>
+            ))}
+            <div className="row-actions">
+              <button type="submit" className="btn-accent">Save</button>
+              <button type="button" onClick={() => setEditing(null)}>Cancel</button>
             </div>
-          ) : (
-            plugins.map((p) => (
-              <button
-                type="button"
-                className={`plugin-row ${p.enabled ? "is-enabled" : ""}`}
-                key={p.name}
-                aria-pressed={p.enabled}
-                onClick={() => toggle(p.name)}
-              >
-                <span className="plugin-marker" aria-hidden>
-                  {p.enabled ? "●" : "○"}
-                </span>
-                <span className="plugin-copy">
-                  <span className="plugin-name">{p.meta.name}</span>
-                  {p.meta.description ? (
-                    <span className="plugin-description">{p.meta.description}</span>
+          </form>
+        ) : (
+          <div className="list" style={{ overflowY: "auto", flex: 1, minHeight: 0 }}>
+            {plugins.length === 0 ? (
+              <div className="row" style={{ cursor: "default" }}>
+                <span className="marker" aria-hidden>·</span>
+                <span className="title dim">no plugins loaded</span>
+              </div>
+            ) : (
+              plugins.map((p) => (
+                <div key={p.id} style={{ display: "flex", gap: "var(--gap-sm)", alignItems: "stretch" }}>
+                  <button
+                    type="button"
+                    className={`plugin-row ${p.enabled ? "is-enabled" : ""}`}
+                    style={{ flex: 1 }}
+                    aria-pressed={p.enabled}
+                    onClick={() => toggle(p.id)}
+                  >
+                    <span className="plugin-marker" aria-hidden>
+                      {p.enabled ? "●" : "○"}
+                    </span>
+                    <span className="plugin-copy">
+                      <span className="plugin-name">{p.id === p.name ? p.name : `${p.name} (${p.id})`}</span>
+                      {p.description ? (
+                        <span className="plugin-description">{p.description}</span>
+                      ) : null}
+                      {p.error ? (
+                        <span className="plugin-description" style={{ color: "var(--error)" }}>{p.error}</span>
+                      ) : null}
+                    </span>
+                    <span className="plugin-state">
+                      {p.enabled ? "ENABLED" : "DISABLED"}
+                    </span>
+                  </button>
+                  {p.fields.length > 0 ? (
+                    <button type="button" aria-label={`Configure ${p.name}`} onClick={() => openConfig(p)}>
+                      Config
+                    </button>
                   ) : null}
-                </span>
-                <span className="plugin-state">
-                  {p.enabled ? "ENABLED" : "DISABLED"}
-                </span>
-              </button>
-            ))
-          )}
-        </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
 
-        <div className="panel" style={{ padding: "0.4rem", maxHeight: "38%", overflowY: "auto" }}>
+        <div className="panel" style={{ padding: "0.4rem", maxHeight: "34%", overflowY: "auto" }}>
           <div className="screen-label" style={{ marginBottom: "0.2rem" }}>Log</div>
           {logs.length === 0 ? (
             <div className="dim" style={{ fontFamily: "var(--font-mono)" }}>— no log output —</div>

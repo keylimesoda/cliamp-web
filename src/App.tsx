@@ -14,7 +14,7 @@ import "./providers/navidrome"; // side-effect: registers the navidrome provider
 import "./providers/jellyfin"; // side-effect: registers jellyfin + emby
 import "./providers/plex"; // side-effect: registers plex
 import "./providers/audiobookshelf"; // side-effect: registers audiobookshelf
-import "./providers/lyrion"; // side-effect: registers lyrion (LMS)
+import "./providers/wasmProvider"; // side-effect: registers upstream Wasm providers (lyrion, audiobookshelf)
 import "./providers/qobuz";
 import { qobuzTestEnabled } from "./providers/qobuzAuth";
 import { applyTheme } from "./themes/engine";
