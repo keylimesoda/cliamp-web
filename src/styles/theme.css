@@ -308,6 +308,9 @@ button.btn-primary {
 .app-nav button {
   flex: 1 1 0;
   min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .app-nav button.btn-accent {
   background: var(--row-active);
