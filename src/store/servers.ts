@@ -18,6 +18,10 @@ export interface ServerConfig {
   serverName?: string;
   connectionUrls?: string[];
   relayUrls?: string[];
+  /** iBroadcast OAuth + quality settings. */
+  bitrate?: string;
+  refreshToken?: string;
+  expiresAt?: string;
 }
 
 const KEY = "cliamp-web:servers";
@@ -28,7 +32,8 @@ export type ServerId =
   | "emby"
   | "plex"
   | "audiobookshelf"
-  | "lyrion";
+  | "lyrion"
+  | "ibroadcast";
 
 export type ServerIdList = ServerId[];
 
@@ -68,6 +73,7 @@ export const useServers = create<ServersStore>()((set, get) => ({
     if (!needsCreds) return true;
     if (id === "navidrome") return Boolean(c.user?.trim() && c.password);
     if (id === "plex") return Boolean(c.token?.trim());
+    if (id === "ibroadcast") return Boolean(c.user?.trim() && c.token?.trim());
     return Boolean(c.token?.trim() || (c.user?.trim() && c.password?.trim()));
   },
   saveConfig(id, cfg) {

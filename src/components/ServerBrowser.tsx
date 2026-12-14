@@ -10,7 +10,7 @@ import ProgressLabel from "./ProgressLabel";
 import { useListening } from "../store/listening";
 import { findProgress } from "../core/listening";
 import { absBrowse } from "../providers/audiobookshelf";
-import { lyrionWasm } from "../providers/wasmProvider";
+import { lyrionWasm, ibroadcastWasm } from "../providers/wasmProvider";
 
 interface Node { id: string; name: string; hint?: string; }
 
@@ -75,6 +75,7 @@ export default function ServerBrowser({ id, onBack }: { id: ServerId; onBack: ()
       if (isEmby) return emby.listAlbums().then((a) => a.map((x) => ({ id: x.id, name: x.name, hint: x.artist })));
       if (id === "plex") return plexBrowse.sections().then((s) => s.filter((x) => x.type === "artist" || x.type === "album").map((x) => ({ id: x.key, name: x.title })));
       if (id === "audiobookshelf") return absBrowse.libraries().then((l) => l.map((x) => ({ id: x.id, name: x.name })));
+      if (id === "ibroadcast") return ibroadcastWasm.browse.artists().then((a) => a.map((x) => ({ id: x.id, name: x.name })));
       return lyrionWasm.browse.artists().then((a) => a.map((x) => ({ id: x.id, name: x.name })));
     },
     configured && view.level === 0 && !query ? "tops" : "",
@@ -85,6 +86,7 @@ export default function ServerBrowser({ id, onBack }: { id: ServerId; onBack: ()
       if (view.level !== 1 || !configured) return Promise.resolve([]);
       if (id === "audiobookshelf") return absBrowse.items(view.top.id).then((items) => items.map((it) => ({ id: it.id, name: it.title, hint: it.author })));
       if (id === "lyrion") return lyrionWasm.browse.artistAlbums(view.top.id).then((als) => als.map((al) => ({ id: al.id, name: al.name, hint: al.artist })));
+      if (id === "ibroadcast") return ibroadcastWasm.browse.artistAlbums(view.top.id).then((als) => als.map((al) => ({ id: al.id, name: al.name, hint: al.artist })));
       return Promise.resolve([]);
     },
     view.level === 1 && !query ? "mid:" + view.top.id : "",
@@ -100,6 +102,7 @@ export default function ServerBrowser({ id, onBack }: { id: ServerId; onBack: ()
       if (view.level === 2) {
         if (id === "audiobookshelf") return absBrowse.tracks(view.sub.id);
         if (id === "lyrion") return lyrionWasm.browse.albumTracks(view.sub.id);
+        if (id === "ibroadcast") return ibroadcastWasm.browse.albumTracks(view.sub.id);
       }
       return Promise.resolve([]);
     },
@@ -112,6 +115,7 @@ export default function ServerBrowser({ id, onBack }: { id: ServerId; onBack: ()
       if (isEmby) return emby.search(query);
       if (id === "plex") return plexBrowse.search(query);
       if (id === "lyrion") return lyrionWasm.browse.search(query);
+      if (id === "ibroadcast") return ibroadcastWasm.browse.search(query);
       if (id === "audiobookshelf") {
         // Search the currently open library, or across all libraries from root.
         if (view.level !== 0) return absBrowse.search(view.top.id, query);

@@ -237,6 +237,20 @@ function handleHostCall(method: string, params: Record<string, unknown>): unknow
       return String(params.path ?? "");
 
     // Read-only player/track/queue state
+    case "player.get":
+      return {
+        state: snap.player.state,
+        position: snap.player.position,
+        duration: snap.player.duration,
+        volume: snap.player.volumeDb,
+        speed: snap.player.speed,
+        mono: snap.player.mono,
+        repeat: snap.player.repeat,
+        shuffle: snap.player.shuffle,
+        eq_preset: snap.player.eqPreset,
+        eq_bands: snap.player.eqGains,
+        stream_title: snap.player.streamTitle,
+      };
     case "player.state":
     case "player.status":
       return snap.player.state;
@@ -261,6 +275,7 @@ function handleHostCall(method: string, params: Record<string, unknown>): unknow
       return snap.player.eqGains;
     case "player.stream_title":
       return snap.player.streamTitle;
+    case "track.get":
     case "track.current":
       return snap.player.track;
     case "track.title":
@@ -301,6 +316,33 @@ function handleHostCall(method: string, params: Record<string, unknown>): unknow
     case "player.toggle_mono":
     case "player.set_eq_preset":
     case "player.set_eq_band":
+    case "player.set_stream_format": {
+      const codec = String(params.codec ?? "");
+      const sampleRate = Number(params.sample_rate ?? 0);
+      const bitDepth = Number(params.bit_depth ?? 0);
+      const bitrate = Number(params.bitrate ?? 0);
+      if (
+        codec.length > 16 ||
+        !Number.isFinite(sampleRate) || sampleRate < 0 || sampleRate > 1_536_000 ||
+        !Number.isFinite(bitDepth) || bitDepth < 0 || bitDepth > 64 ||
+        !Number.isFinite(bitrate) || bitrate < 0 || bitrate > 100_000
+      ) {
+        throw new Error("invalid stream format");
+      }
+      emitMain("player.set_stream_format", {
+        codec,
+        sample_rate: Math.trunc(sampleRate),
+        bit_depth: Math.trunc(bitDepth),
+        bitrate: Math.trunc(bitrate),
+      });
+      return true;
+    }
+    case "browser.open": {
+      const url = String(params.url ?? "");
+      if (!/^https?:\/\//i.test(url)) throw new Error("invalid browser url");
+      emitMain("browser.open", { url });
+      return true;
+    }
     case "player.set_stream_title":
       emitMain(method, params);
       return true;

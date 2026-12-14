@@ -60,6 +60,36 @@ function sourceName(t: Track | null): string {
   }
 }
 
+function formatStreamFormat(fmt: { codec?: string; sampleRate?: number; bitDepth?: number; bitrate?: number } | null): string | null {
+  if (!fmt) return null;
+  const parts: string[] = [];
+  if (fmt.codec) parts.push(fmt.codec.toUpperCase());
+  if (fmt.sampleRate) {
+    const khz = fmt.sampleRate % 1000 === 0 ? `${fmt.sampleRate / 1000}kHz` : `${(fmt.sampleRate / 1000).toFixed(1)}kHz`;
+    parts.push(fmt.bitDepth ? `${khz}/${fmt.bitDepth}b` : khz);
+  } else if (fmt.bitDepth) {
+    parts.push(`${fmt.bitDepth}b`);
+  }
+  if (fmt.bitrate) parts.push(`${fmt.bitrate}kbps`);
+  return parts.length ? parts.join(" ") : null;
+}
+
+function playlistRemainingSecs(tracks: Track[], currentDisplay: number, currentPos: number, currentDur: number, repeat: string): number | null {
+  if (repeat !== "off" || currentDisplay < 0 || tracks.length <= 1) return null;
+  let total = Math.max(0, currentDur - currentPos);
+  let known = 0;
+  for (let i = currentDisplay + 1; i < tracks.length; i++) {
+    const d = tracks[i]?.durationSecs;
+    if (typeof d === "number" && d > 0) {
+      total += d;
+      known++;
+    } else {
+      return null;
+    }
+  }
+  return known > 0 ? total : null;
+}
+
 interface NowPlayingProps {
   onOpenAppearance: () => void;
   immersive?: boolean;
@@ -75,6 +105,7 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
   const [showQueue, setShowQueue] = useState(false);
   const [hideImmersiveTitle, setHideImmersiveTitle] = useState(false);
   const [pureVis, setPureVis] = useState(false);
+  const [showRemaining, setShowRemaining] = useState(false);
   const pluginStatus = usePluginStore((s) => s.status);
   const playing =
     s.state === "playing" || s.state === "buffering" || s.state === "seeking";
@@ -83,6 +114,15 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
   const shownPos = scrubPos ?? s.position;
   const seekRatio = s.duration > 0 ? shownPos / s.duration : 0;
   const spoken = isSpokenTrack(s.track);
+  const fmtBadge = formatStreamFormat(s.streamFormat);
+  const listLeft = showRemaining && !live
+    ? playlistRemainingSecs(s.tracks, s.currentDisplay, shownPos, s.duration, s.repeat)
+    : null;
+  const timeText = live
+    ? `${fmtTime(shownPos)} / LIVE`
+    : showRemaining && s.duration > 0
+      ? `-${fmtTime(Math.max(0, s.duration - shownPos))} / ${fmtTime(s.duration)}${listLeft !== null ? ` · left ${fmtTime(listLeft)}` : ""}`
+      : `${fmtTime(shownPos)} / ${fmtTime(s.duration)}`;
 
   if (showQueue) return <QueueScreen onClose={() => setShowQueue(false)} />;
 
@@ -120,9 +160,15 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
         </div>
 
         <div className="immersive-time-status">
-          <span>
-            {fmtTime(shownPos)}
-            {live ? " / LIVE" : ` / ${fmtTime(s.duration)}`}
+          <span
+            onClick={() => { if (!live) setShowRemaining((v) => !v); }}
+            style={{ cursor: live ? "default" : "pointer" }}
+            title={live ? undefined : "Tap to toggle remaining time"}
+          >
+            {timeText}
+            {fmtBadge ? ` · ${fmtBadge}` : ""}
+            {s.muted ? " · MUTED" : ""}
+            {s.sleepMinutes ? ` · SLEEP ${s.sleepMinutes}m` : ""}
           </span>
           <span className={"state " + st.cls}>{st.text}</span>
         </div>
@@ -198,9 +244,15 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
           <span className="name">{trackName(s.track, s.streamTitleOverride)}</span>
         </div>
         <div className="time-status">
-          <span>
-            {fmtTime(shownPos)}
-            {live ? " / LIVE" : ` / ${fmtTime(s.duration)}`}
+          <span
+            onClick={() => { if (!live) setShowRemaining((v) => !v); }}
+            style={{ cursor: live ? "default" : "pointer" }}
+            title={live ? undefined : "Tap to toggle remaining time"}
+          >
+            {timeText}
+            {fmtBadge ? ` · ${fmtBadge}` : ""}
+            {s.muted ? " · MUTED" : ""}
+            {s.sleepMinutes ? ` · SLEEP ${s.sleepMinutes}m` : ""}
           </span>
           <span className={"state " + st.cls}>{st.text}</span>
         </div>
@@ -282,6 +334,12 @@ export default function NowPlaying({ immersive = false, onImmersiveChange, onOpe
               <span className="key-pill" onClick={() => setShowLyrics((v) => !v)} role="button">
                 Lyrics {showLyrics ? "On" : "Off"}
               </span>
+              <button className="key-pill" onClick={() => s.setMuted(!s.muted)} aria-pressed={s.muted} aria-label="Toggle mute">
+                {s.muted ? "Muted" : "Mute"}
+              </button>
+              <button className="key-pill" onClick={() => s.cycleSleep()} aria-label="Sleep timer">
+                {s.sleepMinutes ? `Sleep ${s.sleepMinutes}m` : "Sleep Off"}
+              </button>
               {s.tracks.length > 1 ? <button className="key-pill" onClick={s.reversePlaylist}>Reverse list</button> : null}
               {s.track?.provider === "navidrome" ? (
                 <label className="rating-control">Rating

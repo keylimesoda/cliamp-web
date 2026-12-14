@@ -5,7 +5,7 @@
  * Sources (all from pinned third_party/ submodules):
  * - Go wasip1 hook plugins: auto-eq, now-playing, status-messages, webhook
  * - Rust wasm32-unknown-unknown visualizer: spectrum (Prism)
- * - Pre-packed upstream Wasm providers: audiobookshelf, lyrion
+ * - Pre-packed upstream Wasm plugins & providers: skull, audiobookshelf, lyrion, ibroadcast
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -59,9 +59,11 @@ function sha256(buf) {
 }
 
 const GO_PLUGINS = ["auto-eq", "now-playing", "status-messages", "webhook"];
-const PROVIDER_WASMS = [
+const PREPACKED_WASMS = [
+  { id: "skull", file: path.join(ROOT, "third_party", "cliamp-plugin-skull", "skull.wasm") },
   { id: "audiobookshelf", file: path.join(ROOT, "third_party", "provider-audiobookshelf", "audiobookshelf.wasm") },
   { id: "lyrion", file: path.join(ROOT, "third_party", "provider-lyrion", "lyrion.wasm") },
+  { id: "ibroadcast", file: path.join(ROOT, "third_party", "provider-ibroadcast", "ibroadcast.wasm") },
 ];
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -102,14 +104,14 @@ try {
     const packedRust = packPlugin(rawRust, path.join(spectrumDir, "plugin.json"), path.join(spectrumDir, "setup.json"));
     fs.writeFileSync(path.join(OUT_DIR, "spectrum.wasm"), packedRust);
 
-    // Copy pre-packed upstream Wasm providers.
-    for (const p of PROVIDER_WASMS) {
+    // Copy pre-packed upstream Wasm plugins & providers.
+    for (const p of PREPACKED_WASMS) {
       fs.copyFileSync(p.file, path.join(OUT_DIR, `${p.id}.wasm`));
     }
   }
 
   // Validate every packed module and emit public/plugins/index.json.
-  const allIds = [...GO_PLUGINS, "spectrum", ...PROVIDER_WASMS.map((p) => p.id)];
+  const allIds = [...GO_PLUGINS, "spectrum", ...PREPACKED_WASMS.map((p) => p.id)];
   for (const id of allIds) {
     const filePath = path.join(OUT_DIR, `${id}.wasm`);
     const buf = fs.readFileSync(filePath);

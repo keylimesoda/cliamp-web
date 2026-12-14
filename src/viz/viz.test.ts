@@ -37,13 +37,13 @@ function frame(t: number): VizData {
 }
 
 describe("visualizer registry", () => {
-  it("lists all 36 modes in cycle order (34 built-in + Prism Wasm + None)", () => {
-    expect(VISUALIZERS).toHaveLength(36);
+  it("lists all 37 modes in cycle order (34 built-in + Prism + Skull Wasm + None)", () => {
+    expect(VISUALIZERS).toHaveLength(37);
     expect(VISUALIZERS[0].name).toBe("Bars");
     expect(VISUALIZERS[VISUALIZERS.length - 1].name).toBe("None");
     const names = VISUALIZERS.map((v) => v.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.slice(-4)).toEqual(["YinYang", "Ethereal", "Prism", "None"]);
+    expect(names.slice(-5)).toEqual(["YinYang", "Ethereal", "Prism", "Skull", "None"]);
   });
 
   it.each(["YinYang", "Ethereal"])("%s handles strip, tiny, resized and paused grids", (name) => {

@@ -28,7 +28,7 @@ const servers = () => page.getByRole("button", { name: "Servers", exact: true })
 const button = (name) => page.getByRole("button", { name, exact: true });
 try {
   await page.goto(origin + "/cliamp-web/"); await servers();
-  for (const name of ["Navidrome", "Plex", "Jellyfin", "Emby", "Audiobookshelf", "Lyrion"]) {
+  for (const name of ["Navidrome", "Plex", "Jellyfin", "Emby", "Audiobookshelf", "Lyrion", "iBroadcast"]) {
     await expect(button(name)).toBeVisible();
   }
   await button("Navidrome").tap();

@@ -126,6 +126,19 @@ const FALLBACK_ENTRIES: BundledPluginEntry[] = [
       visualizer: true, bands: 64,
     },
   },
+  {
+    id: "skull",
+    file: "plugins/skull.wasm",
+    size: 0,
+    sha256: "",
+    manifest: {
+      abi: 1, id: "skull", name: "Skull", version: "1.0.0",
+      description: "A neon skull in code rain. Bass opens its jaw. Each beat sends a scan line down its face.",
+      permissions: [], events: ["playback.state"], commands: ["test"],
+      fields: [{ key: "palette", label: "Skull color" }, { key: "rain", label: "Code rain" }],
+      visualizer: true, bands: 64,
+    },
+  },
 ];
 
 interface ManagedWorker {

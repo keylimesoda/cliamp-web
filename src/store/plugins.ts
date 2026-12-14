@@ -120,6 +120,25 @@ export const usePluginStore = create<PluginStoreState>()((set, get) => ({
           case "player.set_stream_title":
             st.setStreamTitle(String(params.title ?? ""));
             break;
+          case "player.set_stream_format": {
+            const codec = String(params.codec ?? "").trim() || undefined;
+            const sampleRate = Number(params.sample_rate ?? 0) || undefined;
+            const bitDepth = Number(params.bit_depth ?? 0) || undefined;
+            const bitrate = Number(params.bitrate ?? 0) || undefined;
+            st.setStreamFormat(
+              codec || sampleRate || bitDepth || bitrate
+                ? { codec, sampleRate, bitDepth, bitrate }
+                : null,
+            );
+            break;
+          }
+          case "browser.open": {
+            const url = String(params.url ?? "");
+            if (/^https?:\/\//i.test(url) && typeof window !== "undefined") {
+              window.open(url, "_blank", "noopener,noreferrer");
+            }
+            break;
+          }
           case "player.set_eq_preset": {
             const name = String(params.name ?? params.preset ?? "");
             if (Array.isArray(params.bands) && params.bands.length === 10) {
@@ -162,6 +181,7 @@ export const usePluginStore = create<PluginStoreState>()((set, get) => ({
     let lastState = "";
     let lastStreamTitle = "";
     let lastVol = usePlayerStore.getState().volumeDb;
+    let lastMuted = usePlayerStore.getState().muted;
     let lastEqPreset = usePlayerStore.getState().eqPreset;
     let lastMode = `${usePlayerStore.getState().shuffle}:${usePlayerStore.getState().repeat}`;
     let lastQueueLen = usePlayerStore.getState().queueCount;
@@ -188,8 +208,9 @@ export const usePluginStore = create<PluginStoreState>()((set, get) => ({
           wasmHost.dispatch("playback.stop", trackData ?? {});
         }
       }
-      if (s.volumeDb !== lastVol) {
+      if (s.volumeDb !== lastVol || s.muted !== lastMuted) {
         lastVol = s.volumeDb;
+        lastMuted = s.muted;
         wasmHost.dispatch("player.volume", { volume: s.volumeDb, muted: s.muted });
       }
       if (s.eqPreset !== lastEqPreset) {

@@ -137,4 +137,44 @@ describe("upstream cliamp ABI 1 Wasm runtime", () => {
     expect(albums[0]).toMatchObject({ ID: "b:item1", Name: "Dune", Artist: "Frank Herbert" });
     inst.close();
   });
+
+  it("renders binary cell frames from upstream Rust skull.wasm (64 bands)", async () => {
+    const inst = await WasmPluginInstance.create(loadPluginBytes("skull"), (method) => {
+      if (method === "config") return { palette: "neon", rain: "on" };
+      if (method === "track.get") return { title: "Dune", artist: "Hans Zimmer" };
+      if (method === "time") return Date.now();
+      if (method === "theme.get") {
+        return { name: "winamp", bg: "#000000", accent: "#00ff88", bright_fg: "#ffffff", fg: "#cccccc", green: "#00ff00", yellow: "#ffff00", red: "#ff0000" };
+      }
+      return true;
+    });
+    expect(inst.manifest.id).toBe("skull");
+    expect(inst.manifest.visualizer).toBe(true);
+    expect(inst.manifest.bands).toBe(64);
+
+    inst.invoke("vis.init", { rows: 16, cols: 60 });
+    const bands = Array.from({ length: 64 }, () => 0.75);
+    const frame = inst.render(16, 60, 1, bands);
+    expect(frame).not.toBeNull();
+    expect(frame?.kind).toBe("cells");
+    if (frame?.kind === "cells") {
+      expect(frame.rows).toBe(16);
+      expect(frame.cols).toBe(60);
+      expect(frame.runes.length).toBe(16 * 60);
+      expect(Array.from(frame.runes).some((r) => r !== 0x20 && r !== 0)).toBe(true);
+    }
+    inst.invoke("vis.destroy", null);
+    inst.close();
+  });
+
+  it("loads upstream provider-ibroadcast.wasm and executes command.check", async () => {
+    const inst = await WasmPluginInstance.create(loadPluginBytes("ibroadcast"), (method) => {
+      if (method === "config") return { client_id: "test-client", bitrate: "original" };
+      if (method === "credentials.get") return null;
+      return true;
+    });
+    expect(inst.manifest.id).toBe("ibroadcast");
+    expect(inst.invoke("command.check", {})).toBe("ibroadcast");
+    inst.close();
+  });
 });

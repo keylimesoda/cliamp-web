@@ -97,6 +97,24 @@ function drawBinaryCells(
   }
 }
 
+function resampleBands(src: Float32Array, target: number): Float32Array {
+  if (target <= 0 || src.length === target || src.length === 0) return new Float32Array(src);
+  const out = new Float32Array(target);
+  if (src.length === 1) {
+    out.fill(src[0]);
+    return out;
+  }
+  const scale = (src.length - 1) / Math.max(1, target - 1);
+  for (let i = 0; i < target; i++) {
+    const pos = i * scale;
+    const lo = Math.floor(pos);
+    const hi = Math.min(src.length - 1, lo + 1);
+    const t = pos - lo;
+    out[i] = src[lo] * (1 - t) + src[hi] * t;
+  }
+  return out;
+}
+
 /** Async double-buffered controller for a Wasm visualizer plugin inside Visualizer.tsx. */
 export class WasmVizSession {
   readonly pluginId: string;
@@ -114,7 +132,8 @@ export class WasmVizSession {
     if (!this.inFlight) {
       this.inFlight = true;
       const num = ++this.frameNum;
-      const copy = new Float32Array(bands);
+      const targetBands = wasmHost.getInfo(this.pluginId)?.manifest.bands ?? 0;
+      const copy = resampleBands(bands, targetBands);
       const needsInit = this.initSize !== sizeKey;
       this.initSize = sizeKey;
       void (async () => {

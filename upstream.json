@@ -1,11 +1,13 @@
 {
   "repository": "https://github.com/bjarneo/cliamp",
-  "release": "v2.5.0+",
-  "commit": "b3b5c7dddcea435a1a0859c0419689eaf026ac9a",
-  "checkedAt": "2026-12-12",
+  "release": "v3.0.0",
+  "commit": "5ccd2785f17084dc25cfe1098cc846f8154e2652",
+  "checkedAt": "2026-12-14",
   "submodules": {
-    "cliamp": "b3b5c7dddcea435a1a0859c0419689eaf026ac9a",
+    "cliamp": "5ccd2785f17084dc25cfe1098cc846f8154e2652",
+    "cliamp-plugin-skull": "ea2be758d677f2da6d336834b61ffc5c5dcc6d7d",
     "provider-audiobookshelf": "1d26f9cedafabfb23b03de5ffc4678debf2bab3a",
+    "provider-ibroadcast": "bff97321f307aa12c0512d4a1b565f3d40304767",
     "provider-lyrion": "343d8b2e55ef4b101c44872edb980e2cb73a2acb"
   },
   "architecture": "V2: Upstream Go Core (js/wasm via go build -overlay) + Browser Wasm ABI 1 Plugin/Provider Host (Web Workers) + React/Web Audio Tesla Touch UI"

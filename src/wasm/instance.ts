@@ -47,15 +47,15 @@ const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8");
 
 const PERMISSION_GROUPS = new Set([
-  "fs", "exec", "credentials", "notify", "http", "websocket", "telegram",
+  "fs", "exec", "credentials", "notify", "http", "websocket", "telegram", "browser",
 ]);
 
 const READONLY_STATE_METHODS = new Set([
-  "player.state", "player.status", "player.position", "player.duration",
+  "player.get", "player.state", "player.status", "player.position", "player.duration",
   "player.volume", "player.speed", "player.mono", "player.repeat",
   "player.repeat_mode", "player.shuffle", "player.eq_preset", "player.eq_bands",
   "player.stream_title",
-  "track.current", "track.title", "track.artist", "track.album", "track.genre",
+  "track.get", "track.current", "track.title", "track.artist", "track.album", "track.genre",
   "track.path", "track.duration", "track.album_art_url",
   "queue.list", "queue.count", "queue.get",
 ]);

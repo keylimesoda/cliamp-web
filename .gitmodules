@@ -7,3 +7,9 @@
 [submodule "third_party/provider-lyrion"]
 	path = third_party/provider-lyrion
 	url = https://github.com/cliamp/provider-lyrion.git
+[submodule "third_party/cliamp-plugin-skull"]
+	path = third_party/cliamp-plugin-skull
+	url = https://github.com/cliamp/cliamp-plugin-skull.git
+[submodule "third_party/provider-ibroadcast"]
+	path = third_party/provider-ibroadcast
+	url = https://github.com/cliamp/provider-ibroadcast.git

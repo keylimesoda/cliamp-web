@@ -7,10 +7,11 @@
  * progress reporting — without hand-porting provider wire protocols in TS.
  */
 import type { Provider, ResolvedSource, Track } from "../core/types";
-import type { ServerConfig } from "../store/servers";
+import type { ServerConfig, ServerId } from "../store/servers";
 import { useServers } from "../store/servers";
 import { wasmHost } from "../wasm/host";
 import { registerProvider } from "./registry";
+import { syncIBroadcastCredentialsToWasm } from "./ibroadcastAuth";
 
 interface WasmTrackItem {
   id?: string;
@@ -70,6 +71,10 @@ interface WasmResolveResult {
 }
 
 function syncServerToWasm(pluginId: string, config: ServerConfig): void {
+  if (pluginId === "ibroadcast") {
+    syncIBroadcastCredentialsToWasm(config);
+    return;
+  }
   const cfg: Record<string, string> = { url: config.url };
   if (config.user) cfg.user = config.user;
   if (config.libraries?.length) cfg.libraries = config.libraries.join(",");
@@ -154,7 +159,7 @@ export function createWasmProvider(
   browse: WasmServerBrowse;
 } {
   const syncFromStore = () => {
-    const c = useServers.getState().getConfig(pluginId as "audiobookshelf" | "lyrion");
+    const c = useServers.getState().getConfig(pluginId as ServerId);
     if (!c?.url) throw new Error(`${name} not configured`);
     syncServerToWasm(pluginId, c);
   };
@@ -186,6 +191,11 @@ export function createWasmProvider(
     async verify(config: ServerConfig): Promise<void> {
       await wasmHost.init();
       syncServerToWasm(pluginId, config);
+      // For iBroadcast, command.check is offline-only, so verify live auth via provider.artists.
+      if (pluginId === "ibroadcast") {
+        await wasmHost.invoke(pluginId, "provider.artists", { view: pluginId }, 15_000);
+        return;
+      }
       // Upstream provider-audiobookshelf & provider-lyrion expose command "check"
       // and fall back to provider.artists / provider.albums verification.
       try {
@@ -237,3 +247,4 @@ export function createWasmProvider(
 
 export const lyrionWasm = createWasmProvider("lyrion", "Lyrion", "Lyrion Music Server (upstream Wasm provider)");
 export const audiobookshelfWasm = createWasmProvider("audiobookshelf", "Audiobookshelf", "Audiobookshelf server (upstream Wasm provider)", { register: false });
+export const ibroadcastWasm = createWasmProvider("ibroadcast", "iBroadcast", "iBroadcast cloud library (upstream Wasm provider)");

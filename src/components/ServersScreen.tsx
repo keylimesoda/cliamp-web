@@ -5,9 +5,11 @@ import NavidromeBrowser from "./NavidromeBrowser";
 import ServerBrowser from "./ServerBrowser";
 import PlexSetup from "./PlexSetup";
 import PlexBrowser from "./PlexBrowser";
+import IBroadcastSetup from "./IBroadcastSetup";
 import QobuzScreen from "./QobuzScreen";
 import { hasQobuzCallback, qobuzTestEnabled } from "../providers/qobuzAuth";
 import { useQobuz } from "../store/qobuz";
+import { wasmHost } from "../wasm/host";
 import "../providers/navidrome"; // registers the provider (side-effect)
 
 /** Show only servers with implemented authentication; verify before saving. */
@@ -26,6 +28,9 @@ export default function ServersScreen() {
   if (browse) return browse === "navidrome" ? <NavidromeBrowser onBack={() => setBrowse(null)} /> : browse === "plex" ? <PlexBrowser onBack={() => setBrowse(null)} /> : <ServerBrowser id={browse} onBack={() => setBrowse(null)} />;
   if (editing === "plex") return <PlexSetup initial={servers.getConfig("plex")} onCancel={() => setEditing(null)} onConnected={(config) => {
     servers.saveConfig("plex", config); setEditing(null); setBrowse("plex");
+  }} />;
+  if (editing === "ibroadcast") return <IBroadcastSetup initial={servers.getConfig("ibroadcast")} onCancel={() => setEditing(null)} onConnected={(config) => {
+    servers.saveConfig("ibroadcast", config); setEditing(null); setBrowse("ibroadcast");
   }} />;
 
   const open = (id: AvailableServerId) => {
@@ -149,6 +154,9 @@ export default function ServersScreen() {
                             aria-label={`Confirm disconnect ${s.name}`}
                             onClick={() => {
                               servers.removeConfig(s.id);
+                              if (s.id === "ibroadcast" || s.id === "lyrion" || s.id === "audiobookshelf") {
+                                wasmHost.clearCredentials(s.id);
+                              }
                               setConfirmDisconnect(null);
                             }}
                           >

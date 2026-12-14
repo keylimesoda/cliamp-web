@@ -227,13 +227,27 @@ function persistSession(): void {
   }
 }
 
+export interface StreamFormat {
+  codec?: string;
+  sampleRate?: number;
+  bitDepth?: number;
+  bitrate?: number;
+}
+
+export const SLEEP_TIMER_STEPS = [0, 15, 30, 45, 60, 90] as const;
+
+let sleepTimerId: ReturnType<typeof setTimeout> | null = null;
+let ratingGen = 0;
+
 // ---- store shape -----------------------------------------------------
 export interface PlayerState {
   booted: boolean;
   // playback
   track: Track | null;
-  /** Ephemeral Lua/plugin display override; never persisted with the track. */
+  /** Ephemeral plugin display override; never persisted with the track. */
   streamTitleOverride: string | null;
+  /** Ephemeral plugin stream format override (v3.0 player.set_stream_format). */
+  streamFormat: StreamFormat | null;
   state: PlaybackState;
   position: number;
   duration: number;
@@ -241,6 +255,8 @@ export interface PlayerState {
   // settings
   volumeDb: number;
   muted: boolean;
+  sleepMinutes: number;
+  sleepUntil: number | null;
   replayGainDb: number;
   replayGainMode: ReplayGainMode;
   speed: number;
@@ -288,6 +304,8 @@ export interface PlayerState {
   prev: () => Promise<void>;
   setVolume: (db: number) => void;
   setMuted: (muted: boolean) => void;
+  setSleep: (minutes: number) => void;
+  cycleSleep: () => void;
   setReplayGainDb: (db: number) => void;
   setReplayGainMode: (mode: ReplayGainMode) => void;
   setSpeed: (s: number) => void;
@@ -303,6 +321,7 @@ export interface PlayerState {
   queueToggle: (displayPos: number) => void;
   setTheme: (name: string) => void;
   setStreamTitle: (title: string) => void;
+  setStreamFormat: (fmt: StreamFormat | null) => void;
   clearError: () => void;
 }
 
@@ -498,12 +517,15 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   booted: false,
   track: null,
   streamTitleOverride: null,
+  streamFormat: null,
   state: "stopped",
   position: 0,
   duration: 0,
   seekable: false,
   volumeDb: 0,
   muted: false,
+  sleepMinutes: 0,
+  sleepUntil: null,
   replayGainDb: 0,
   replayGainMode: "off",
   speed: 1,
@@ -681,7 +703,8 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     const streamTitleOverride = current.track?.path === track.path && !track.streamTitle?.trim()
       ? current.streamTitleOverride
       : null;
-    set({ error: null, track, position: start, state: "buffering", streamTitleOverride });
+    const streamFormat = current.track?.path === track.path ? current.streamFormat : null;
+    set({ error: null, track, position: start, state: "buffering", streamTitleOverride, streamFormat });
     persistSession();
     let src: ResolvedSource;
     try {
@@ -802,7 +825,33 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     persistSettings();
   },
   setMuted(muted) {
+    set({ muted });
     engine?.setMuted(muted);
+  },
+  setSleep(minutes) {
+    if (sleepTimerId) {
+      clearTimeout(sleepTimerId);
+      sleepTimerId = null;
+    }
+    const mins = Math.max(0, Math.trunc(minutes));
+    if (mins <= 0) {
+      set({ sleepMinutes: 0, sleepUntil: null });
+      return;
+    }
+    const until = Date.now() + mins * 60_000;
+    set({ sleepMinutes: mins, sleepUntil: until });
+    sleepTimerId = setTimeout(() => {
+      sleepTimerId = null;
+      set({ sleepMinutes: 0, sleepUntil: null });
+      const st = get();
+      if (st.state === "playing" || st.state === "buffering") st.pause();
+    }, mins * 60_000);
+  },
+  cycleSleep() {
+    const cur = get().sleepMinutes;
+    const idx = SLEEP_TIMER_STEPS.indexOf(cur as (typeof SLEEP_TIMER_STEPS)[number]);
+    const next = SLEEP_TIMER_STEPS[(idx + 1) % SLEEP_TIMER_STEPS.length];
+    get().setSleep(next);
   },
   setReplayGainDb(db) {
     engine?.setReplayGainDb(db);
@@ -854,19 +903,27 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
   },
   async setTrackRating(rating) {
     const track = get().track;
-    if (!track || track.provider !== "navidrome" || get().ratingBusy) return;
+    if (!track || track.provider !== "navidrome") return;
     const config = useServers.getState().getConfig("navidrome");
     const pl = playlist;
+    const gen = ++ratingGen;
     set({ ratingBusy: true, error: null });
     try {
       await navidromeBrowse.setRating(track, rating);
+      // Upstream b6625b03: ignore stale/superseded rating writes so the latest
+      // successful rating always wins.
+      if (gen !== ratingGen) return;
       if (config !== useServers.getState().getConfig("navidrome")) return;
       if (pl === playlist) { pl?.updateTrack(track.path, { rating }); syncPlaylistUI(); }
       engine?.updateTrack(track.path, { rating });
       if (get().track?.path === track.path) set({ track: { ...get().track!, rating } });
     } catch (e) {
-      if (get().track?.path === track.path) set({ error: e instanceof Error ? e.message : "Rating failed" });
-    } finally { set({ ratingBusy: false }); }
+      if (gen === ratingGen && get().track?.path === track.path) {
+        set({ error: e instanceof Error ? e.message : "Rating failed" });
+      }
+    } finally {
+      if (gen === ratingGen) set({ ratingBusy: false });
+    }
   },
   toggleShuffle() {
     playlist?.setShuffle(get().shuffle === "on" ? "off" : "on");
@@ -921,6 +978,13 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
     if (override === get().streamTitleOverride) return;
     set({ streamTitleOverride: override });
     syncMediaSession();
+  },
+  setStreamFormat(fmt) {
+    if (!fmt || (!fmt.codec && !fmt.sampleRate && !fmt.bitDepth && !fmt.bitrate)) {
+      if (get().streamFormat !== null) set({ streamFormat: null });
+      return;
+    }
+    set({ streamFormat: fmt });
   },
   clearError() {
     set({ error: null });
