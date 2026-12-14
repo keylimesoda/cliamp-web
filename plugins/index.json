@@ -123,6 +123,61 @@
       }
     },
     {
+      "id": "skull",
+      "file": "plugins/skull.wasm",
+      "size": 134738,
+      "sha256": "4c6c67b82b9a6dbc16cf3cbc50abe10722d4ced776b18c20b6daca918790dc71",
+      "manifest": {
+        "abi": 1,
+        "id": "skull",
+        "name": "Skull",
+        "version": "1.0.0",
+        "description": "A neon skull in code rain. Bass opens its jaw. Each beat sends a scan line down its face.",
+        "visualizer": true,
+        "bands": 64,
+        "events": [
+          "playback.state"
+        ],
+        "commands": [
+          "test"
+        ],
+        "fields": [
+          {
+            "key": "palette",
+            "label": "Skull color"
+          },
+          {
+            "key": "rain",
+            "label": "Code rain"
+          }
+        ]
+      },
+      "setup": {
+        "intro": "Skull uses the track title and artist for the letters in the skull and the rain.",
+        "fields": {
+          "palette": {
+            "default": "auto",
+            "choices": [
+              "auto",
+              "cyan",
+              "green",
+              "magenta"
+            ],
+            "help": "Auto selects a color for each track. Choose a color to keep it across tracks."
+          },
+          "rain": {
+            "default": "on",
+            "choices": [
+              "on",
+              "off"
+            ],
+            "help": "Turn off the rain for a plain background."
+          }
+        },
+        "next": "Select Skull in Appearance & Theme. Press V in the player for full screen."
+      }
+    },
+    {
       "id": "audiobookshelf",
       "file": "plugins/audiobookshelf.wasm",
       "size": 10931487,
@@ -311,6 +366,105 @@
             ]
           }
         }
+      }
+    },
+    {
+      "id": "ibroadcast",
+      "file": "plugins/ibroadcast.wasm",
+      "size": 10946296,
+      "sha256": "a4ec1e46f603839f5f6e375e3ffa547bff5b9315e17d5918e9a32ec4dda1c3c8",
+      "manifest": {
+        "abi": 1,
+        "id": "ibroadcast",
+        "name": "iBroadcast",
+        "version": "1.1.0",
+        "description": "Stream the music you uploaded to iBroadcast.",
+        "permissions": [
+          "provider",
+          "http",
+          "credentials",
+          "browser"
+        ],
+        "commands": [
+          "check"
+        ],
+        "provider": {
+          "features": [
+            "search",
+            "artists",
+            "albums",
+            "refresh",
+            "auth",
+            "resolve",
+            "artwork"
+          ],
+          "legacy_prefix": "ibroadcast://track/",
+          "album_sort": [
+            {
+              "id": "alphabeticalByArtist",
+              "name": "By Artist"
+            },
+            {
+              "id": "alphabeticalByName",
+              "name": "By Name"
+            },
+            {
+              "id": "newest",
+              "name": "Recently Added"
+            },
+            {
+              "id": "byYear",
+              "name": "By Year"
+            }
+          ]
+        },
+        "fields": [
+          {
+            "key": "client_id",
+            "label": "Client ID"
+          },
+          {
+            "key": "client_secret",
+            "label": "Client secret",
+            "secret": true
+          },
+          {
+            "key": "bitrate",
+            "label": "Stream quality"
+          }
+        ],
+        "events": [
+          "app.quit"
+        ]
+      },
+      "setup": {
+        "intro": "Stream the music you uploaded to iBroadcast.",
+        "needs": [
+          "An iBroadcast app with the Device Code grant"
+        ],
+        "next": "Open iBroadcast and press Enter to sign in. Approve the device code in your browser.",
+        "fields": {
+          "client_id": {
+            "help": "Create an app at media.ibroadcast.com under Apps, then Developer.",
+            "required": true
+          },
+          "client_secret": {
+            "help": "Optional. Enter this only if your application requires a secret."
+          },
+          "bitrate": {
+            "help": "Use 128 kbps for a standard account. Higher bitrates require Premium.",
+            "default": "128",
+            "choices": [
+              "96",
+              "128",
+              "192",
+              "256",
+              "320",
+              "original"
+            ]
+          }
+        },
+        "shortcut": "I"
       }
     }
   ]
