@@ -15,12 +15,18 @@
  */
 import type { Provider, ResolvedSource, Track } from "../core/types";
 import { registerProvider } from "./registry";
+import {
+  filterHttpsReachableStations,
+  loadStaticRadioHttpsMap,
+  lookupKnownHttpsUpgrade,
+} from "./radioHttps";
 
 const API = "https://de1.api.radio-browser.info/json";
 const BUILTIN = "https://radio.cliamp.stream/stations";
 const FLASHBACK = "http://hd.matutos.com.br:8008/;stream.mp3";
 // The broadcaster's own player uses this HTTPS endpoint.
 const FLASHBACK_HTTPS = "https://stm1.matutos.com.br:8008/;";
+const CURATED_HTTPS_OVERRIDES = new Set([FLASHBACK]);
 
 /** Directory ordering (recon §9: Most Voted / Listened / Trending / Name / Random). */
 export type RadioOrder = "votes" | "clickcount" | "clicktrend" | "name" | "random";
@@ -60,6 +66,7 @@ interface ApiStation {
   clicktrend?: number;
   stationuuid?: string;
   lastcheckok?: number;
+  ssl_error?: number;
 }
 
 function toTrack(s: ApiStation): Track {
@@ -82,6 +89,7 @@ function toTrack(s: ApiStation): Track {
       bitrate: s.bitrate,
       votes: s.votes,
       homepage: s.homepage,
+      sslError: s.ssl_error,
     },
   };
 }
@@ -112,12 +120,21 @@ export const radioProvider: Provider = {
     const seekable = !track.live && !track.stream;
     const resolved = track.providerMeta?.resolvedUrl;
     if (track.path === FLASHBACK) return { url: FLASHBACK_HTTPS, seekable };
+    const httpsUpgrade = track.providerMeta?.httpsUpgradeUrl;
+    if (typeof httpsUpgrade === "string" && httpsUpgrade.startsWith("https://")) {
+      return { url: httpsUpgrade, seekable };
+    }
     if (typeof resolved === "string" && resolved) {
       try {
         const url = new URL(resolved);
         if (url.username || url.password) return { url: track.path, seekable };
         if (url.protocol === "https:") {
           return { url: url.href, seekable };
+        }
+        if (url.protocol === "http:") {
+          await loadStaticRadioHttpsMap();
+          const upgraded = lookupKnownHttpsUpgrade(url.href);
+          if (upgraded) return { url: upgraded, seekable };
         }
         // For old playlist and redirect links, try HTTPS at the actual audio
         // endpoint. Upgrading the catalog URL alone can land on a playlist.
@@ -126,6 +143,11 @@ export const radioProvider: Provider = {
           return { url: url.href, seekable };
         }
       } catch { /* The directory can supply an empty or malformed URL. */ }
+    }
+    if (/^http:\/\//i.test(track.path)) {
+      await loadStaticRadioHttpsMap();
+      const upgraded = lookupKnownHttpsUpgrade(track.path);
+      if (upgraded) return { url: upgraded, seekable };
     }
     return { url: track.path, seekable };
   },
@@ -199,7 +221,7 @@ export const radioBrowse = {
     const data = await getJson<ApiStation[]>(
       `${API}/stations/search?${searchParams({ name: query, limit })}`,
     );
-    return data.map(toTrack);
+    return filterHttpsReachableStations(data.map(toTrack), CURATED_HTTPS_OVERRIDES);
   },
 
   /** Stations in a country/region, ordered. */
@@ -207,7 +229,7 @@ export const radioBrowse = {
     const data = await getJson<ApiStation[]>(
       `${API}/stations/search?${searchParams({ countrycode: code, order, reverse: order === "name" ? "false" : "true", limit })}`,
     );
-    return data.map(toTrack);
+    return filterHttpsReachableStations(data.map(toTrack), CURATED_HTTPS_OVERRIDES);
   },
 
   /** Stations matching an exact tag, ordered. */
@@ -215,6 +237,6 @@ export const radioBrowse = {
     const data = await getJson<ApiStation[]>(
       `${API}/stations/search?${searchParams({ tag, tagExact: "true", order, reverse: order === "name" ? "false" : "true", limit })}`,
     );
-    return data.map(toTrack);
+    return filterHttpsReachableStations(data.map(toTrack), CURATED_HTTPS_OVERRIDES);
   },
 };

@@ -1,0 +1,36 @@
+name: Update Radio HTTPS Reachability Map
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly on Sunday at 09:20 UTC
+    - cron: "20 9 * * 0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radio-https-map
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Probe top Radio Browser HTTP origins for HTTPS reachability
+        run: node scripts/build-radio-https-map.mjs
+      - name: Commit updated map if changed
+        run: |
+          if git diff --quiet public/radio-https-map.json; then
+            echo "No changes to public/radio-https-map.json."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/radio-https-map.json
+          git commit -m "chore(radio): refresh weekly HTTPS reachability map"
+          git push origin HEAD:master

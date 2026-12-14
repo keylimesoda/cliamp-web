@@ -44,6 +44,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Static JSON metadata (radio HTTPS reachability map, plugin index):
+  // network-first so weekly refreshes propagate immediately, with cache fallback offline.
+  if (/(?:radio-https-map|plugins\/index)\.json$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
   // Same-origin static assets (including Wasm modules and self-hosted fonts):
   // cache-first, network fallback. Only successful responses are ever cached.
   if (/\.(js|css|svg|png|webmanifest|woff2?|ttf|wasm)$/.test(url.pathname)) {
