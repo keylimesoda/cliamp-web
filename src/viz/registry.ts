@@ -83,5 +83,6 @@ export const VISUALIZERS: VizEntry[] = [
   { name: "Ethereal", make: makeEthereal },
   { name: "Prism", make: makeNone, wasmPluginId: "spectrum" },
   { name: "Skull", make: makeNone, wasmPluginId: "skull" },
+  { name: "BlockBurst", make: makeNone, wasmPluginId: "block-burst" },
   { name: "None", make: makeNone },
 ];

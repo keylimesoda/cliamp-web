@@ -132,7 +132,7 @@ export default function Visualizer({ immersive = false, onOpenFull }: Visualizer
       try {
         if (wasmSession && ctx) {
           const wf = wasmSession.requestFrame(grid.rows, grid.cols, d.bands);
-          if (wf) drawWasmVisualFrame(ctx, wf, canvas.width, canvas.height, cachedColors.bg, cachedColors.text);
+          if (wf) drawWasmVisualFrame(ctx, wf, canvas.width, canvas.height, cachedColors.bg, cachedColors.text, cachedColors);
         } else if (viz) {
           viz.tick(dt / 1000, d);
           drawFrame(canvas, viz.render(d), d, cachedColors.text);

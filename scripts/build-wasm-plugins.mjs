@@ -5,7 +5,7 @@
  * Sources (all from pinned third_party/ submodules):
  * - Go wasip1 hook plugins: auto-eq, now-playing, status-messages, webhook
  * - Rust wasm32-unknown-unknown visualizer: spectrum (Prism)
- * - Pre-packed upstream Wasm plugins & providers: skull, audiobookshelf, lyrion, ibroadcast
+ * - Pre-packed upstream Wasm plugins & providers: skull, block-burst, audiobookshelf, lyrion, ibroadcast
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -61,6 +61,7 @@ function sha256(buf) {
 const GO_PLUGINS = ["auto-eq", "now-playing", "status-messages", "webhook"];
 const PREPACKED_WASMS = [
   { id: "skull", file: path.join(ROOT, "third_party", "cliamp-plugin-skull", "skull.wasm") },
+  { id: "block-burst", file: path.join(ROOT, "third_party", "cliamp-plugin-block-burst", "block-burst.wasm") },
   { id: "audiobookshelf", file: path.join(ROOT, "third_party", "provider-audiobookshelf", "audiobookshelf.wasm") },
   { id: "lyrion", file: path.join(ROOT, "third_party", "provider-lyrion", "lyrion.wasm") },
   { id: "ibroadcast", file: path.join(ROOT, "third_party", "provider-ibroadcast", "ibroadcast.wasm") },

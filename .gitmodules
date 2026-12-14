@@ -13,3 +13,6 @@
 [submodule "third_party/provider-ibroadcast"]
 	path = third_party/provider-ibroadcast
 	url = https://github.com/cliamp/provider-ibroadcast.git
+[submodule "third_party/cliamp-plugin-block-burst"]
+	path = third_party/cliamp-plugin-block-burst
+	url = https://github.com/AlexZeitler/cliamp-plugin-block-burst.git

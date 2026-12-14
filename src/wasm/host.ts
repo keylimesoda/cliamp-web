@@ -139,6 +139,18 @@ const FALLBACK_ENTRIES: BundledPluginEntry[] = [
       visualizer: true, bands: 64,
     },
   },
+  {
+    id: "block-burst",
+    file: "plugins/block-burst.wasm",
+    size: 0,
+    sha256: "",
+    manifest: {
+      abi: 1, id: "block-burst", name: "block-burst", version: "2.0.0",
+      description: "Stereo step meter: nested LED tiers burst outward from a center divider, one frequency range per tier.",
+      permissions: [], events: [], commands: [], fields: [],
+      visualizer: true,
+    },
+  },
 ];
 
 interface ManagedWorker {

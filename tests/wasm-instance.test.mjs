@@ -177,4 +177,22 @@ describe("upstream cliamp ABI 1 Wasm runtime", () => {
     expect(inst.invoke("command.check", {})).toBe("ibroadcast");
     inst.close();
   });
+
+  it("renders ANSI SGR text frames from community Rust block-burst.wasm", async () => {
+    const inst = await WasmPluginInstance.create(loadPluginBytes("block-burst"), () => true);
+    expect(inst.manifest.id).toBe("block-burst");
+    expect(inst.manifest.visualizer).toBe(true);
+
+    inst.invoke("vis.init", { rows: 11, cols: 80 });
+    const bands = Array.from({ length: 10 }, () => 0.85);
+    const frame = inst.render(11, 80, 1, bands);
+    expect(frame).not.toBeNull();
+    expect(frame?.kind).toBe("text");
+    if (frame?.kind === "text") {
+      expect(frame.text).toContain("\x1b[");
+      expect(frame.text).toContain("■");
+      expect(frame.text).toContain("│");
+    }
+    inst.close();
+  });
 });
