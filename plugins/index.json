@@ -178,6 +178,20 @@
       }
     },
     {
+      "id": "block-burst",
+      "file": "plugins/block-burst.wasm",
+      "size": 72801,
+      "sha256": "6bf1188e9e5383cf179740849b106c27cce5e92cbf4ba1553582151beb72f503",
+      "manifest": {
+        "abi": 1,
+        "id": "block-burst",
+        "name": "block-burst",
+        "version": "2.0.0",
+        "description": "Stereo step meter: nested LED tiers burst outward from a center divider, one frequency range per tier.",
+        "visualizer": true
+      }
+    },
+    {
       "id": "audiobookshelf",
       "file": "plugins/audiobookshelf.wasm",
       "size": 10931487,
