@@ -47,7 +47,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8");
 
 const PERMISSION_GROUPS = new Set([
-  "fs", "exec", "credentials", "notify", "http", "websocket", "telegram", "browser",
+  "fs", "exec", "credentials", "notify", "http", "websocket", "telegram", "browser", "keymap",
 ]);
 
 const READONLY_STATE_METHODS = new Set([

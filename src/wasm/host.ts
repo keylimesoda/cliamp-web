@@ -151,6 +151,85 @@ const FALLBACK_ENTRIES: BundledPluginEntry[] = [
       visualizer: true,
     },
   },
+  {
+    id: "hack-the-gibson",
+    file: "plugins/hack-the-gibson.wasm",
+    size: 0,
+    sha256: "",
+    manifest: {
+      abi: 1, id: "hack-the-gibson", name: "Hack the Gibson", version: "1.0.0",
+      description: "Flight through a city of glass towers",
+      permissions: ["keymap"], events: ["app.start", "playback.state"], commands: ["theme"],
+      fields: [
+        { key: "theme", label: "Theme" },
+        { key: "theme_key", label: "Theme key" },
+        { key: "speed", label: "Flight speed" },
+        { key: "pulse", label: "Pulse on the beat" },
+      ],
+      visualizer: true,
+    },
+  },
+  {
+    id: "jellyfish",
+    file: "plugins/jellyfish.wasm",
+    size: 0,
+    sha256: "",
+    manifest: {
+      abi: 1, id: "jellyfish", name: "Jellyfish", version: "1.0.0",
+      description: "A jellyfish that swims to the beat",
+      permissions: ["keymap"], events: ["app.start", "playback.state"], commands: ["theme"],
+      fields: [
+        { key: "theme", label: "Theme" },
+        { key: "theme_key", label: "Theme key" },
+        { key: "pulse", label: "Pulse on the beat" },
+        { key: "tentacles", label: "Tentacles" },
+        { key: "company", label: "Small jellies" },
+      ],
+      visualizer: true,
+    },
+  },
+  {
+    id: "wormhole",
+    file: "plugins/wormhole.wasm",
+    size: 0,
+    sha256: "",
+    manifest: {
+      abi: 1, id: "wormhole", name: "Wormhole", version: "2.0.0",
+      description: "Wireframe tunnel that flies one ring per beat",
+      permissions: [], events: ["playback.state"], commands: [],
+      fields: [
+        { key: "dim", label: "Wall and far rings" },
+        { key: "text", label: "Near rings" },
+        { key: "beat", label: "Kick waves" },
+        { key: "hot", label: "Hard hits" },
+      ],
+      visualizer: true,
+    },
+  },
+  {
+    id: "led-burst",
+    file: "plugins/led-burst.wasm",
+    size: 0,
+    sha256: "",
+    manifest: {
+      abi: 1, id: "led-burst", name: "led-burst", version: "2.0.0",
+      description: "Stereo LED matrix that bursts outward from a center divider, with green / yellow / red tiers and peak hold.",
+      permissions: [], events: [], commands: [], fields: [],
+      visualizer: true,
+    },
+  },
+  {
+    id: "vu-meter",
+    file: "plugins/vu-meter.wasm",
+    size: 0,
+    sha256: "",
+    manifest: {
+      abi: 1, id: "vu-meter", name: "vu-meter", version: "2.1.0",
+      description: "Ten analog-needle VU meters, one per spectrum band.",
+      permissions: [], events: [], commands: ["ping"], fields: [],
+      visualizer: true,
+    },
+  },
 ];
 
 interface ManagedWorker {

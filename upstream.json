@@ -6,7 +6,12 @@
   "submodules": {
     "cliamp": "5ccd2785f17084dc25cfe1098cc846f8154e2652",
     "cliamp-plugin-block-burst": "699a4fe4ed41d24229777fb6645f76250998757e",
+    "cliamp-plugin-hack-the-gibson": "b39face6be1fd322146e72810b3b0301afa8eb97",
+    "cliamp-plugin-jellyfish": "35194bfc62fa78dbc1af5511c2b7c8db62121c6e",
+    "cliamp-plugin-led-burst": "deec76523f35283e6d942165735e9525d0758fb5",
     "cliamp-plugin-skull": "ea2be758d677f2da6d336834b61ffc5c5dcc6d7d",
+    "cliamp-plugin-vu-meter": "d293f4042f9f81cdc9f628dba3de0b882842bff0",
+    "cliamp-plugin-wormhole": "36117ddb66accbe653f91eb709411fea741e84d2",
     "provider-audiobookshelf": "1d26f9cedafabfb23b03de5ffc4678debf2bab3a",
     "provider-ibroadcast": "bff97321f307aa12c0512d4a1b565f3d40304767",
     "provider-lyrion": "343d8b2e55ef4b101c44872edb980e2cb73a2acb"

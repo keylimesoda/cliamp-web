@@ -347,6 +347,8 @@ function handleHostCall(method: string, params: Record<string, unknown>): unknow
       emitMain(method, params);
       return true;
 
+    case "keymap.bind":
+    case "keymap.unbind":
     case "sleep":
       return true;
     default:

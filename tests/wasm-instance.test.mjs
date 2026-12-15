@@ -195,4 +195,38 @@ describe("upstream cliamp ABI 1 Wasm runtime", () => {
     }
     inst.close();
   });
+
+  it.each([
+    { id: "hack-the-gibson", initEvent: "app.start" },
+    { id: "jellyfish", initEvent: "app.start" },
+    { id: "wormhole", initEvent: null },
+    { id: "led-burst", initEvent: null },
+    { id: "vu-meter", initEvent: null },
+  ])("renders frames cleanly from community Wasm visualizer $id", async ({ id, initEvent }) => {
+    const store = new Map();
+    const inst = await WasmPluginInstance.create(loadPluginBytes(id), (method, params) => {
+      if (method === "config") return {};
+      if (method === "time") return Date.now();
+      if (method === "player.get") return { state: "playing", position: 10, duration: 180 };
+      if (method === "track.get") return { title: "Track", artist: "Artist" };
+      if (method === "store.get") return store.get(params.key) ?? null;
+      if (method === "store.set") { store.set(params.key, params.value); return true; }
+      if (method === "store.clear") { store.clear(); return true; }
+      if (method === "keymap.bind" || method === "keymap.unbind") return true;
+      return true;
+    });
+    expect(inst.manifest.id).toBe(id);
+    expect(inst.manifest.visualizer).toBe(true);
+    if (initEvent) inst.invoke(initEvent, {});
+    inst.invoke("vis.init", { rows: 12, cols: 80 });
+    const bands = Array.from({ length: inst.manifest.bands || 10 }, (_, i) => (i % 2 === 0 ? 0.8 : 0.4));
+    const frame = inst.render(12, 80, 1, bands);
+    expect(frame).not.toBeNull();
+    if (frame?.kind === "text") {
+      expect(frame.text.length).toBeGreaterThan(20);
+    } else if (frame?.kind === "cells") {
+      expect(frame.runes.length).toBe(12 * 80);
+    }
+    inst.close();
+  });
 });

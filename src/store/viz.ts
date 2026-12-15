@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import { VISUALIZERS } from "../viz/registry";
+import { wasmHost } from "../wasm/host";
 
 const KEY = "cliamp-web:viz";
 
@@ -38,7 +39,17 @@ interface VizState {
 export const useVizStore = create<VizState>((set, get) => ({
   index: readIndex(),
   cycle: () => {
-    const next = (get().index + 1) % VISUALIZERS.length;
+    const start = get().index;
+    let next = (start + 1) % VISUALIZERS.length;
+    for (let step = 0; step < VISUALIZERS.length; step++) {
+      const candidate = (start + 1 + step) % VISUALIZERS.length;
+      const pid = VISUALIZERS[candidate]?.wasmPluginId;
+      const info = pid ? wasmHost.getInfo(pid) : undefined;
+      if (!info || info.enabled) {
+        next = candidate;
+        break;
+      }
+    }
     writeIndex(next);
     set({ index: next });
   },

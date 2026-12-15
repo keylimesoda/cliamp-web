@@ -5,7 +5,9 @@
  * Sources (all from pinned third_party/ submodules):
  * - Go wasip1 hook plugins: auto-eq, now-playing, status-messages, webhook
  * - Rust wasm32-unknown-unknown visualizer: spectrum (Prism)
- * - Pre-packed upstream Wasm plugins & providers: skull, block-burst, audiobookshelf, lyrion, ibroadcast
+ * - Pre-packed upstream & community Wasm plugins/providers:
+ *   skull, block-burst, hack-the-gibson, jellyfish, wormhole, led-burst, vu-meter,
+ *   audiobookshelf, lyrion, ibroadcast
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -62,6 +64,11 @@ const GO_PLUGINS = ["auto-eq", "now-playing", "status-messages", "webhook"];
 const PREPACKED_WASMS = [
   { id: "skull", file: path.join(ROOT, "third_party", "cliamp-plugin-skull", "skull.wasm") },
   { id: "block-burst", file: path.join(ROOT, "third_party", "cliamp-plugin-block-burst", "block-burst.wasm") },
+  { id: "hack-the-gibson", file: path.join(ROOT, "third_party", "cliamp-plugin-hack-the-gibson", "hack-the-gibson.wasm") },
+  { id: "jellyfish", file: path.join(ROOT, "third_party", "cliamp-plugin-jellyfish", "jellyfish.wasm") },
+  { id: "wormhole", file: path.join(ROOT, "third_party", "cliamp-plugin-wormhole", "wormhole.wasm") },
+  { id: "led-burst", file: path.join(ROOT, "third_party", "cliamp-plugin-led-burst", "led-burst.wasm") },
+  { id: "vu-meter", file: path.join(ROOT, "third_party", "cliamp-plugin-vu-meter", "vu-meter.wasm") },
   { id: "audiobookshelf", file: path.join(ROOT, "third_party", "provider-audiobookshelf", "audiobookshelf.wasm") },
   { id: "lyrion", file: path.join(ROOT, "third_party", "provider-lyrion", "lyrion.wasm") },
   { id: "ibroadcast", file: path.join(ROOT, "third_party", "provider-ibroadcast", "ibroadcast.wasm") },

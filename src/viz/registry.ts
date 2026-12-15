@@ -84,5 +84,10 @@ export const VISUALIZERS: VizEntry[] = [
   { name: "Prism", make: makeNone, wasmPluginId: "spectrum" },
   { name: "Skull", make: makeNone, wasmPluginId: "skull" },
   { name: "BlockBurst", make: makeNone, wasmPluginId: "block-burst" },
+  { name: "HackTheGibson", make: makeNone, wasmPluginId: "hack-the-gibson" },
+  { name: "Jellyfish", make: makeNone, wasmPluginId: "jellyfish" },
+  { name: "Wormhole", make: makeNone, wasmPluginId: "wormhole" },
+  { name: "LedBurst", make: makeNone, wasmPluginId: "led-burst" },
+  { name: "VuMeter", make: makeNone, wasmPluginId: "vu-meter" },
   { name: "None", make: makeNone },
 ];

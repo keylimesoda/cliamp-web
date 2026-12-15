@@ -16,3 +16,18 @@
 [submodule "third_party/cliamp-plugin-block-burst"]
 	path = third_party/cliamp-plugin-block-burst
 	url = https://github.com/AlexZeitler/cliamp-plugin-block-burst.git
+[submodule "third_party/cliamp-plugin-hack-the-gibson"]
+	path = third_party/cliamp-plugin-hack-the-gibson
+	url = https://github.com/konstantindenerz/cliamp-plugin-hack-the-gibson.git
+[submodule "third_party/cliamp-plugin-jellyfish"]
+	path = third_party/cliamp-plugin-jellyfish
+	url = https://github.com/konstantindenerz/cliamp-plugin-jellyfish.git
+[submodule "third_party/cliamp-plugin-wormhole"]
+	path = third_party/cliamp-plugin-wormhole
+	url = https://github.com/konstantindenerz/cliamp-plugin-wormhole.git
+[submodule "third_party/cliamp-plugin-led-burst"]
+	path = third_party/cliamp-plugin-led-burst
+	url = https://github.com/AlexZeitler/cliamp-plugin-led-burst.git
+[submodule "third_party/cliamp-plugin-vu-meter"]
+	path = third_party/cliamp-plugin-vu-meter
+	url = https://github.com/AlexZeitler/cliamp-plugin-vu-meter.git
