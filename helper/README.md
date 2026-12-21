@@ -12,7 +12,7 @@ Optional, self-hosted HTTP/CORS relay companion for `cliamp-web`.
 | `GET /check` | Token | Auth + capability check used by the Settings **Test** button |
 | `GET /stream?t=<token>&u=<url>[&icy=1][&insecure=1]` | Token | Zero-buffer audio/radio stream relay with CORS, `Range` pass-through, Shoutcast v1 `ICY 200 OK` fix, `.pls`/`.m3u` unwrapping, and HLS `.m3u8` URL rewriting |
 | `GET /meta?t=<token>&u=<url>[&insecure=1]` | Token | Connects briefly with `Icy-MetaData: 1` and returns live JSON `streamTitle`, `station`, `genre`, `bitrate` |
-| `GET /fetch?t=<token>&u=<url>` | Token | Bounded relay (8 MB max) for non-CORS/HTTP podcast RSS feeds, playlists, and station/podcast artwork |
+| `GET /fetch?t=<token>&u=<url>` | Token | Bounded relay (24 MB max) for non-CORS/HTTP podcast RSS feeds, playlists, and station/podcast artwork |
 
 ## Configuration
 

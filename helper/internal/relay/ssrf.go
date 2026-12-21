@@ -185,7 +185,7 @@ func (c *icyStatusConn) Read(p []byte) (int, error) {
 
 // NewSafeHTTPClient builds an http.Client with SSRF-safe DNS resolution & dialing,
 // Shoutcast ICY status-line compatibility, and redirect target re-validation.
-func NewSafeHTTPClient(allowPrivate bool, insecureTLS bool, headerTimeout time.Duration) *http.Client {
+func NewSafeHTTPClient(allowPrivate bool, insecureTLS bool, disableCompression bool, headerTimeout time.Duration) *http.Client {
 	dialer := &net.Dialer{
 		Timeout:   10 * time.Second,
 		KeepAlive: 30 * time.Second,
@@ -294,7 +294,7 @@ func NewSafeHTTPClient(allowPrivate bool, insecureTLS bool, headerTimeout time.D
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: headerTimeout,
 		ExpectContinueTimeout: 1 * time.Second,
-		DisableCompression:    true, // Avoid double-decompressing audio/Range bodies
+		DisableCompression:    disableCompression,
 	}
 
 	return &http.Client{

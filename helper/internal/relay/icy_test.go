@@ -45,7 +45,7 @@ func TestProbeICYMetadata(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	client := NewSafeHTTPClient(true, false, 5*time.Second)
+	client := NewSafeHTTPClient(true, false, true, 5*time.Second)
 	meta, err := ProbeICYMetadata(context.Background(), client, upstream.URL, true)
 	if err != nil {
 		t.Fatalf("ProbeICYMetadata failed: %v", err)

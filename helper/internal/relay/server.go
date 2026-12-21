@@ -19,7 +19,7 @@ import (
 const (
 	relayUserAgent     = "cliamp/3.0"
 	maxPlaylistBytes   = 2 * 1024 * 1024
-	maxFetchBytes      = 8 * 1024 * 1024
+	maxFetchBytes      = 24 * 1024 * 1024
 	defaultMaxStreams  = 16
 	defaultRatePerMin  = 240
 	streamChunkSize    = 16 * 1024
@@ -75,10 +75,10 @@ func NewServer(cfg Config) *Server {
 
 	s := &Server{
 		cfg:            cfg,
-		streamClient:   NewSafeHTTPClient(cfg.AllowPrivate, false, 15*time.Second),
-		insecureClient: NewSafeHTTPClient(cfg.AllowPrivate, true, 15*time.Second),
-		fetchClient:    NewSafeHTTPClient(cfg.AllowPrivate, false, 15*time.Second),
-		metaClient:     NewSafeHTTPClient(cfg.AllowPrivate, false, 8*time.Second),
+		streamClient:   NewSafeHTTPClient(cfg.AllowPrivate, false, true, 15*time.Second),
+		insecureClient: NewSafeHTTPClient(cfg.AllowPrivate, true, true, 15*time.Second),
+		fetchClient:    NewSafeHTTPClient(cfg.AllowPrivate, false, false, 20*time.Second),
+		metaClient:     NewSafeHTTPClient(cfg.AllowPrivate, false, true, 8*time.Second),
 		streamSem:      make(chan struct{}, cfg.MaxStreams),
 		origins:        origins,
 		wildcardOrigin: wildcard,
