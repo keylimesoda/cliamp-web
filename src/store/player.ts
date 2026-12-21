@@ -20,6 +20,7 @@ import {
   type MediaSessionHandlers,
 } from "../core/audio/mediasession";
 import { resolveArtworkUrl, scrubTrackSecrets } from "../core/artwork";
+import { fetchRelayIcyMeta, isRelayActive } from "../core/relay";
 import { clampDb, EQ_BANDS_HZ, EQ_PRESET_CYCLE, presetGains } from "../core/eq";
 import { Playlist } from "../core/playlist";
 import { readPlaybackSession, type PlaybackSession } from "../core/session";
@@ -55,13 +56,49 @@ let lastAdvanceAt = Date.now();
 let stableSince = Date.now();
 let recoveryPosition = 0;
 let playbackStarted = false;
+let icyPollTimer: ReturnType<typeof setTimeout> | null = null;
+let icyPollAbort: AbortController | null = null;
+
+function stopIcyMetaPolling(): void {
+  if (icyPollTimer !== null) {
+    clearTimeout(icyPollTimer);
+    icyPollTimer = null;
+  }
+  icyPollAbort?.abort();
+  icyPollAbort = null;
+}
+
+function startIcyMetaPolling(track: Track, resolvedUrl: string, generation: number): void {
+  stopIcyMetaPolling();
+  if (!isRelayActive() || track.provider !== "radio" || !track.live) return;
+  const insecure = track.providerMeta?.sslError === 1;
+  const poll = async () => {
+    if (generation !== playGeneration || !wantsPlayback) return;
+    if (!engine || engine.isSoftwareAudio()) return;
+    const ctrl = new AbortController();
+    icyPollAbort = ctrl;
+    const meta = await fetchRelayIcyMeta(resolvedUrl, { insecure, signal: ctrl.signal });
+    if (ctrl.signal.aborted || generation !== playGeneration || !wantsPlayback) return;
+    if (meta?.streamTitle) {
+      const cur = usePlayerStore.getState().track;
+      if (cur && cur.path === track.path && cur.streamTitle !== meta.streamTitle) {
+        engine.updateTrack(track.path, { streamTitle: meta.streamTitle });
+        syncMediaSession();
+      }
+    }
+    icyPollTimer = setTimeout(() => { void poll(); }, 20_000);
+  };
+  icyPollTimer = setTimeout(() => { void poll(); }, 2_500);
+}
 
 function startingHttpRadio(track: Track | null): boolean {
+  if (isRelayActive()) return false;
   return !playbackStarted && !!track?.live && track.provider === "radio" && /^http:\/\//i.test(track.path);
 }
 
 function stopWithPlaybackError(error: string): void {
   wantsPlayback = false;
+  stopIcyMetaPolling();
   recovery.stop();
   engine?.pause();
   setState({ error, recovery: null, state: "paused" });
@@ -496,6 +533,7 @@ async function playSource(track: Track, src: ResolvedSource, startAtSec: number,
     seekable: eng.isSeekable(),
   });
   syncMediaSession();
+  startIcyMetaPolling(track, src.url, generation);
   void armNextGapless();
   persistSession();
 
@@ -684,6 +722,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
 
   async playTrack(track, startAtSec) {
     saveProgress();
+    stopIcyMetaPolling();
     wantsPlayback = true;
     playbackStarted = false;
     recovery.start();
@@ -751,6 +790,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
 
   pause() {
     saveProgress();
+    stopIcyMetaPolling();
     wantsPlayback = false;
     recovery.stop();
     transitioning = false;
@@ -763,6 +803,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => ({
 
   stop() {
     saveProgress();
+    stopIcyMetaPolling();
     wantsPlayback = false;
     recovery.stop();
     transitioning = false;

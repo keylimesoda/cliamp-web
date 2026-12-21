@@ -29,6 +29,7 @@ See [docs/site-reputation.md](docs/site-reputation.md) for Google Safe Browsing 
 - **Favorites & Recently Played** — saved shows, stations, episodes, tracks, and recently played history under **FAVS** (`Saved` / `Recent` tabs).
 - **Lyrics** — LRCLIB lookup, query noise cleaning, anchored LRC parsing, live stream-title lookup, `±10s` drift offset, manual scroll preservation, and explicit Retry.
 - **Wasm Plugins** — upstream cliamp ABI 1 `.wasm` modules (`auto-eq`, `now-playing`, `status-messages`, `webhook`, `spectrum`/Prism) running in isolated Web Workers with persisted toggles and inline field configuration in **Settings**.
+- **Optional Stream Relay (`helper/`)** — self-hosted Go companion (`cliamphelp`) configurable in **Settings** to unlock `http://`-only radio streams (Shoutcast v1 `ICY 200 OK`, custom ports, bare IPs, broken TLS), HLS `.m3u8` URL rewriting, live ICY `StreamTitle` polling on native `<audio>`, non-CORS/HTTP podcast RSS feeds & enclosures, and HTTP artwork while preserving 100% browser-local operation when unconfigured.
 - **Themes & offline fonts** — all 22 upstream TOML themes (with dark/light surface elevation & dynamic `theme-color`), self-hosted JetBrains Mono, FreeMono, and Nerd Symbols subset, plus Service Worker caching for `.wasm`/`.ttf`/`.woff2` assets.
 
 ## Out of scope (native-only / non-CORS)
@@ -55,6 +56,7 @@ third_party/
   provider-audiobookshelf/  pinned cliamp/provider-audiobookshelf submodule
   provider-lyrion/          pinned cliamp/provider-lyrion submodule
 go-engine/                  js/wasm Go Core entrypoint + minimal -overlay shims
+helper/                     optional self-hosted Go HTTP/CORS stream & feed relay (cliamphelp)
 scripts/                    build-wasm-plugins.mjs, build-go-core.mjs, Safe Browsing v5
 src/
   wasm/                     ABI 1 Wasm manifest, locked-down WASI preview1, Worker host

@@ -1,0 +1,24 @@
+cliamphelp.electriclab.net {
+	import security_headers
+
+	log {
+		output file /var/log/caddy/cliamphelp-access.log {
+			roll_size 20MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace t REDACTED
+				}
+			}
+		}
+	}
+
+	reverse_proxy http://192.168.30.12:8090 {
+		flush_interval -1
+		header_up X-Real-IP {remote_host}
+	}
+}

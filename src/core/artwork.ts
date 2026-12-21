@@ -7,6 +7,7 @@
  * token-free `plex-art://` / `navidrome-art://` refs and sign on demand.
  */
 import type { Track } from "./types";
+import { buildRelayFetchUrl, isRelayActive } from "./relay";
 
 const resolvers = new Map<string, (ref: string) => string | undefined>();
 
@@ -23,7 +24,11 @@ export function resolveArtworkUrl(artUrl: string | undefined): string | undefine
     const fn = resolvers.get(scheme);
     if (fn) return fn(artUrl);
   }
-  return hasEmbeddedAuthParams(artUrl) ? undefined : artUrl;
+  if (hasEmbeddedAuthParams(artUrl)) return undefined;
+  if (isRelayActive() && /^http:\/\//i.test(artUrl)) {
+    return buildRelayFetchUrl(artUrl);
+  }
+  return artUrl;
 }
 
 /** True when a legacy HTTP(S) URL embeds Plex or Subsonic auth query params. */

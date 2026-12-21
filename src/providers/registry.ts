@@ -4,6 +4,7 @@
  * resolves its playable source. Providers register at import time.
  */
 import type { Provider, ResolvedSource, Track } from "../core/types";
+import { buildRelayStreamUrl, isRelayActive } from "../core/relay";
 
 const providers = new Map<string, Provider>();
 
@@ -28,7 +29,10 @@ export async function resolveTrack(track: Track): Promise<ResolvedSource> {
   const id = track.provider;
   if (!id || id === "url") {
     if (/^https?:\/\//.test(track.path)) {
-      return { url: track.path, seekable: !track.stream };
+      const url = isRelayActive() && /^http:\/\//i.test(track.path)
+        ? buildRelayStreamUrl(track.path)
+        : track.path;
+      return { url, seekable: !track.stream };
     }
     throw new Error(`no playable source for ${track.path}`);
   }
