@@ -14,6 +14,7 @@
  * does not require it).
  */
 import type { Provider, ResolvedSource, Track } from "../core/types";
+import { buildRelayStreamUrl, isRelayActive } from "../core/relay";
 import { registerProvider } from "./registry";
 import {
   filterHttpsReachableStations,
@@ -119,7 +120,12 @@ export const radioProvider: Provider = {
     // Keep the listed path as the station identity for favorites and history.
     const seekable = !track.live && !track.stream;
     const resolved = track.providerMeta?.resolvedUrl;
+    const relayEnabled = isRelayActive();
     if (track.path === FLASHBACK) return { url: FLASHBACK_HTTPS, seekable };
+    if (relayEnabled && track.providerMeta?.sslError === 1) {
+      const target = typeof resolved === "string" && /^https?:\/\//i.test(resolved) ? resolved : track.path;
+      return { url: buildRelayStreamUrl(target, { insecure: true }), seekable };
+    }
     const httpsUpgrade = track.providerMeta?.httpsUpgradeUrl;
     if (typeof httpsUpgrade === "string" && httpsUpgrade.startsWith("https://")) {
       return { url: httpsUpgrade, seekable };
@@ -135,6 +141,7 @@ export const radioProvider: Provider = {
           await loadStaticRadioHttpsMap();
           const upgraded = lookupKnownHttpsUpgrade(url.href);
           if (upgraded) return { url: upgraded, seekable };
+          if (relayEnabled) return { url: buildRelayStreamUrl(url.href), seekable };
         }
         // For old playlist and redirect links, try HTTPS at the actual audio
         // endpoint. Upgrading the catalog URL alone can land on a playlist.
@@ -148,6 +155,7 @@ export const radioProvider: Provider = {
       await loadStaticRadioHttpsMap();
       const upgraded = lookupKnownHttpsUpgrade(track.path);
       if (upgraded) return { url: upgraded, seekable };
+      if (relayEnabled) return { url: buildRelayStreamUrl(track.path), seekable };
     }
     return { url: track.path, seekable };
   },

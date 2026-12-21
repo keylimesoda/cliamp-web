@@ -15,6 +15,7 @@
  *      TLS rejections cached 7 d, slow timeouts cached 24 h).
  */
 import type { Track } from "../core/types";
+import { isRelayActive } from "../core/relay";
 
 export type HttpsHostStatus = "ok" | "p443" | "bad";
 
@@ -248,9 +249,23 @@ function attachHttpsUpgrade(track: Track, httpsUrl: string): Track {
   };
 }
 
+function attachRelayMeta(track: Track, insecure = false): Track {
+  return {
+    ...track,
+    providerMeta: {
+      ...(track.providerMeta ?? {}),
+      relayRequired: true,
+      ...(insecure ? { relayInsecure: true } : {}),
+    },
+  };
+}
+
 /**
  * Filter Radio Browser tracks down to those reachable over valid HTTPS from an
  * HTTPS origin, preserving original order and attaching rescued `:443` URLs.
+ * When a user-configured Stream Relay is active, HTTP-only, bare-IP, and
+ * broken-TLS stations are preserved and routed through the relay instead of
+ * being dropped.
  */
 export async function filterHttpsReachableStations(
   tracks: Track[],
@@ -258,6 +273,8 @@ export async function filterHttpsReachableStations(
   options: { timeoutMs?: number } = {},
 ): Promise<Track[]> {
   if (!tracks.length) return tracks;
+
+  const relayEnabled = isRelayActive();
 
   // Fast path: if no track needs HTTP evaluation, avoid even loading the static map.
   let needsHttpCheck = false;
@@ -281,6 +298,8 @@ export async function filterHttpsReachableStations(
     key?: string;
     decision?: "keep" | "drop";
     upgradeUrl?: string;
+    relay?: boolean;
+    relayInsecure?: boolean;
   };
 
   const pending: Pending[] = [];
@@ -292,7 +311,11 @@ export async function filterHttpsReachableStations(
       continue;
     }
     if (track.providerMeta?.sslError === 1) {
-      pending.push({ track, eff: track.path, decision: "drop" });
+      if (relayEnabled) {
+        pending.push({ track, eff: effectiveStationUrl(track), decision: "keep", relay: true, relayInsecure: true });
+      } else {
+        pending.push({ track, eff: track.path, decision: "drop" });
+      }
       continue;
     }
     const eff = effectiveStationUrl(track);
@@ -312,8 +335,16 @@ export async function filterHttpsReachableStations(
       pending.push({ track, eff, decision: "drop" });
       continue;
     }
-    if (!u.hostname || isBareIpHost(u.hostname) || u.username || u.password) {
+    if (!u.hostname || u.username || u.password) {
       pending.push({ track, eff, decision: "drop" });
+      continue;
+    }
+    if (isBareIpHost(u.hostname)) {
+      if (relayEnabled) {
+        pending.push({ track, eff, decision: "keep", relay: true });
+      } else {
+        pending.push({ track, eff, decision: "drop" });
+      }
       continue;
     }
 
@@ -324,7 +355,14 @@ export async function filterHttpsReachableStations(
     } else if (known === "p443") {
       pending.push({ track, eff, key, decision: "keep", upgradeUrl: upgradeHttpUrl(eff, true) });
     } else if (known === "bad") {
-      pending.push({ track, eff, key, decision: "drop" });
+      if (relayEnabled) {
+        pending.push({ track, eff, key, decision: "keep", relay: true });
+      } else {
+        pending.push({ track, eff, key, decision: "drop" });
+      }
+    } else if (relayEnabled) {
+      // Relay handles unknown HTTP hosts without delaying browsing with live TLS probes.
+      pending.push({ track, eff, key, decision: "keep", relay: true });
     } else {
       pending.push({ track, eff, key });
       if (!toProbe.has(key)) {
@@ -388,7 +426,9 @@ export async function filterHttpsReachableStations(
   const out: Track[] = [];
   for (const item of pending) {
     if (item.decision !== "keep") continue;
-    out.push(item.upgradeUrl ? attachHttpsUpgrade(item.track, item.upgradeUrl) : item.track);
+    if (item.upgradeUrl) out.push(attachHttpsUpgrade(item.track, item.upgradeUrl));
+    else if (item.relay) out.push(attachRelayMeta(item.track, item.relayInsecure));
+    else out.push(item.track);
   }
   return out;
 }

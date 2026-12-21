@@ -15,6 +15,7 @@
  * /search endpoint does not reliably filter by genreId from a browser).
  */
 import { parseFeed } from "../core/rss";
+import { buildRelayFetchUrl, buildRelayStreamUrl, isRelayActive } from "../core/relay";
 import type { Provider, ResolvedSource, Track } from "../core/types";
 import { registerProvider } from "./registry";
 
@@ -72,7 +73,10 @@ export const podcastProvider: Provider = {
   capabilities: { browse: true, search: true },
   async resolveSource(track: Track): Promise<ResolvedSource> {
     // A podcast episode's path is the playable enclosure URL (finite).
-    return { url: track.path, seekable: true, direct: true };
+    const url = isRelayActive() && /^http:\/\//i.test(track.path)
+      ? buildRelayStreamUrl(track.path)
+      : track.path;
+    return { url, seekable: true, direct: true };
   },
 };
 
@@ -111,7 +115,21 @@ export const podcastBrowse = {
 
   /** Fetch + parse a show's RSS feed into playable episodes. */
   async showEpisodes(feedUrl: string, showTitle: string, limit = 300): Promise<Track[]> {
-    const res = await fetch(feedUrl);
+    const relayEnabled = isRelayActive();
+    let res: Response;
+    if (relayEnabled && /^http:\/\//i.test(feedUrl)) {
+      res = await fetch(buildRelayFetchUrl(feedUrl));
+    } else {
+      try {
+        res = await fetch(feedUrl);
+        if (!res.ok && relayEnabled) {
+          res = await fetch(buildRelayFetchUrl(feedUrl));
+        }
+      } catch (err) {
+        if (!relayEnabled) throw err;
+        res = await fetch(buildRelayFetchUrl(feedUrl));
+      }
+    }
     if (!res.ok) throw new Error(`feed ${res.status}`);
     const xml = await res.text();
     const info = parseFeed(xml, feedUrl, showTitle, limit);

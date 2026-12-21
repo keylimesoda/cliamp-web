@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { usePluginStore } from "../store/plugins";
 import { usePlayerStore } from "../store/player";
+import { useRelayStore } from "../store/relay";
+import { testRelayConnection } from "../core/relay";
 import { THEME_NAMES, THEMES } from "../themes/engine";
 import type { PluginInfo } from "../wasm/host";
 
@@ -24,6 +26,39 @@ export default function SettingsScreen() {
 
   const [editing, setEditing] = useState<PluginInfo | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+
+  const relay = useRelayStore();
+  const [editingRelay, setEditingRelay] = useState(false);
+  const [relayUrl, setRelayUrl] = useState(relay.url);
+  const [relayToken, setRelayToken] = useState(relay.token);
+  const [relayTestStatus, setRelayTestStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [relayTesting, setRelayTesting] = useState(false);
+
+  const openRelayConfig = () => {
+    setRelayUrl(relay.url);
+    setRelayToken(relay.token);
+    setRelayTestStatus(null);
+    setEditingRelay(true);
+  };
+
+  const saveRelay = () => {
+    relay.save(relayUrl, relayToken, true);
+    setRelayTestStatus(null);
+    setEditingRelay(false);
+  };
+
+  const runRelayTest = async () => {
+    setRelayTesting(true);
+    setRelayTestStatus(null);
+    const res = await testRelayConnection(relayUrl, relayToken);
+    setRelayTesting(false);
+    if (res.ok) {
+      const caps = res.capabilities?.length ? ` (${res.capabilities.join(", ")})` : "";
+      setRelayTestStatus({ ok: true, text: `Connected · v${res.version ?? "?"}${caps}` });
+    } else {
+      setRelayTestStatus({ ok: false, text: res.error || "Connection failed" });
+    }
+  };
 
   const openConfig = (p: PluginInfo) => {
     setDraft({ ...getConfig(p.id) });
@@ -78,6 +113,110 @@ export default function SettingsScreen() {
           </span>
           <span style={{ color: colors.green }}>♫</span>
         </div>
+      </section>
+
+      <section className="panel" aria-labelledby="relay-heading" style={{ padding: "0.45rem 0.6rem", display: "flex", flexDirection: "column", gap: "var(--gap-sm)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--gap-sm)", flexWrap: "wrap" }}>
+          <div>
+            <h2 id="relay-heading" className="settings-heading" style={{ margin: 0 }}>Stream Relay (cliamphelp)</h2>
+            <div className="dim" style={{ fontSize: "var(--fs-sm)" }}>
+              {relay.enabled && relay.url
+                ? `Active · ${relay.url}`
+                : relay.url
+                  ? `Paused · ${relay.url}`
+                  : "Optional self-hosted relay for HTTP radio, HLS, ICY titles & non-CORS feeds"}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "var(--gap-sm)" }}>
+            {relay.url ? (
+              <button
+                type="button"
+                aria-pressed={relay.enabled}
+                onClick={() => relay.setEnabled(!relay.enabled)}
+              >
+                {relay.enabled ? "On" : "Off"}
+              </button>
+            ) : null}
+            <button type="button" onClick={() => editingRelay ? setEditingRelay(false) : openRelayConfig()}>
+              {editingRelay ? "Close" : "Configure"}
+            </button>
+          </div>
+        </div>
+        {editingRelay ? (
+          <form
+            onSubmit={(e) => { e.preventDefault(); saveRelay(); }}
+            style={{ display: "flex", flexDirection: "column", gap: "var(--gap-sm)", paddingTop: "0.25rem" }}
+          >
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+              <span>Relay URL</span>
+              <input
+                type="url"
+                placeholder="https://cliamphelp.electriclab.net"
+                value={relayUrl}
+                onChange={(e) => setRelayUrl(e.target.value)}
+                style={{
+                  minHeight: "var(--tap-min)",
+                  padding: "0.4rem 0.7rem",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "var(--fs-md)",
+                  color: "var(--text)",
+                  background: "var(--bg-sunken)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius)",
+                }}
+              />
+            </label>
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
+              <span>Relay Token</span>
+              <input
+                type="password"
+                placeholder="Shared secret token"
+                value={relayToken}
+                onChange={(e) => setRelayToken(e.target.value)}
+                style={{
+                  minHeight: "var(--tap-min)",
+                  padding: "0.4rem 0.7rem",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "var(--fs-md)",
+                  color: "var(--text)",
+                  background: "var(--bg-sunken)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius)",
+                }}
+              />
+            </label>
+            {relayTestStatus ? (
+              <div
+                role="status"
+                className={relayTestStatus.ok ? "status-row" : "status-row is-error"}
+                style={{ color: relayTestStatus.ok ? "var(--green, var(--accent))" : "var(--error)" }}
+              >
+                {relayTestStatus.text}
+              </div>
+            ) : null}
+            <div className="row-actions" style={{ display: "flex", gap: "var(--gap-sm)", flexWrap: "wrap" }}>
+              <button type="submit" className="btn-accent" disabled={!relayUrl.trim()}>Save &amp; Enable</button>
+              <button type="button" disabled={relayTesting || !relayUrl.trim()} onClick={() => void runRelayTest()}>
+                {relayTesting ? "Testing…" : "Test"}
+              </button>
+              {relay.url ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    relay.clear();
+                    setRelayUrl("");
+                    setRelayToken("");
+                    setRelayTestStatus(null);
+                    setEditingRelay(false);
+                  }}
+                >
+                  Clear
+                </button>
+              ) : null}
+              <button type="button" onClick={() => setEditingRelay(false)}>Cancel</button>
+            </div>
+          </form>
+        ) : null}
       </section>
 
       <div className="panel" style={{ padding: "0.4rem", flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: "var(--gap)" }}>

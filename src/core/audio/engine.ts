@@ -20,9 +20,29 @@
 import { EQ_BANDS_HZ, EQ_BYPASS_EPS, EQ_Q, clampDb } from "../eq";
 import { bandLevels, FFT_SIZE, Spectrum } from "../spectrum";
 import { isSpokenTrack } from "../listening";
+import {
+  buildRelayStreamUrl,
+  isRelayActive,
+  isRelayedUrl,
+  unwrapRelayUrl,
+  withRelayIcyParam,
+} from "../relay";
 import type { PlaybackState, ResolvedSource, Track } from "../types";
 import { HlsPlaylistError } from "./stream-error";
 import type { PcmOutput } from "./aac-stream";
+
+function isHlsTarget(url: URL): boolean {
+  if (/\.m3u8$/i.test(url.pathname)) return true;
+  const inner = unwrapRelayUrl(url.href);
+  if (inner !== url.href) {
+    try {
+      return /\.m3u8$/i.test(new URL(inner).pathname);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
 
 class HlsMediaError extends Error {}
 
@@ -340,26 +360,56 @@ export class AudioEngine {
           if (track.provider !== "radio" || !track.live || url.username || url.password ||
               (url.protocol !== "https:" && url.protocol !== "http:")) throw e;
           if (e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "AbortError")) throw e;
-          if (/\.m3u8$/i.test(url.pathname)) {
+          if (isHlsTarget(url)) {
             await this.playHls(url.href, generation);
-          } else {
-            if (!(e instanceof DOMException && e.name === "NotSupportedError")) throw e;
-            // A plain audio element can auto-upgrade HTTP media, but fetch()
-            // needs an explicit HTTPS URL to read bytes for the AAC decoder.
-            const httpFallback = url.protocol === "http:" ? url.href : undefined;
-            url.protocol = "https:";
-            try {
+          } else if (e instanceof DOMException && e.name === "NotSupportedError") {
+            const tryAac = async (targetUrl: string, httpFallback?: string) => {
               await this.playSoftwareAudio(async (signal, output) => {
                 const { decodeAacStream } = await import("./aac-stream");
-                await decodeAacStream(url.href, signal, output, httpFallback, (streamTitle) => {
+                await decodeAacStream(targetUrl, signal, output, httpFallback, (streamTitle) => {
                   if (generation === this.loadGeneration) this.updateTrack(track.path, { streamTitle });
                 });
               });
+            };
+            // A plain audio element can auto-upgrade HTTP media, but fetch()
+            // needs an explicit HTTPS URL to read bytes for the AAC decoder.
+            const relayed = isRelayedUrl(url.href);
+            const httpFallback = !relayed && url.protocol === "http:" ? url.href : undefined;
+            const primaryAacUrl = relayed
+              ? withRelayIcyParam(url.href)
+              : (() => { const u = new URL(url.href); u.protocol = "https:"; return u.href; })();
+            try {
+              await tryAac(primaryAacUrl, httpFallback);
+            } catch (aacError) {
+              if (generation !== this.loadGeneration) throw aacError;
+              if (aacError instanceof HlsPlaylistError) {
+                await this.playHls(aacError.url, generation);
+              } else if (!relayed && isRelayActive()) {
+                // Retry CORS-blocked or broken-TLS AAC/HLS stream via configured relay.
+                const relayUrl = buildRelayStreamUrl(src.url, { icy: true });
+                try {
+                  await tryAac(relayUrl);
+                } catch (relayAacErr) {
+                  if (relayAacErr instanceof HlsPlaylistError && generation === this.loadGeneration) {
+                    await this.playHls(relayAacErr.url, generation);
+                  } else {
+                    throw relayAacErr;
+                  }
+                }
+              } else {
+                throw aacError;
+              }
             }
-            catch (error) {
-              if (!(error instanceof HlsPlaylistError) || generation !== this.loadGeneration) throw error;
-              await this.playHls(error.url, generation);
-            }
+          } else if (!isRelayedUrl(src.url) && isRelayActive()) {
+            // Direct HTTPS stream failed (e.g., CORS/TLS/PLS wrapper); retry via relay.
+            const relayUrl = buildRelayStreamUrl(src.url);
+            el.crossOrigin = "anonymous";
+            el.src = relayUrl;
+            el.load();
+            this.element = el;
+            await el.play();
+          } else {
+            throw e;
           }
         } finally {
           if (generation === this.loadGeneration) this.loading = false;
@@ -373,7 +423,9 @@ export class AudioEngine {
 
   private async playHls(source: string, generation: number): Promise<void> {
     const url = new URL(source);
-    if (document.location.protocol === "https:" && url.protocol === "http:") url.protocol = "https:";
+    if (document.location.protocol === "https:" && url.protocol === "http:" && !isRelayedUrl(url.href)) {
+      url.protocol = "https:";
+    }
     const playSoftware = () => this.playSoftwareAudio(async (signal, output) => {
       const { decodeHlsAudio } = await import("./hls-software");
       await decodeHlsAudio(url.href, signal, output);
@@ -381,8 +433,18 @@ export class AudioEngine {
     try {
       await this.playHlsMedia(url.href, generation, playSoftware);
     } catch (error) {
-      if (generation !== this.loadGeneration || !(error instanceof HlsMediaError)) throw error;
-      await playSoftware();
+      if (generation !== this.loadGeneration) throw error;
+      if (error instanceof HlsMediaError) {
+        await playSoftware();
+        return;
+      }
+      // If a direct HTTPS HLS manifest/segment failed (often due to CORS or HTTP segments),
+      // retry once via the configured relay, which rewrites segment URLs cleanly.
+      if (!isRelayedUrl(source) && isRelayActive()) {
+        await this.playHls(buildRelayStreamUrl(source), generation);
+        return;
+      }
+      throw error;
     }
   }
 
@@ -791,6 +853,11 @@ export class AudioEngine {
     this.listeners.add(fn);
     fn(this.snapshot());
     return () => this.listeners.delete(fn);
+  }
+
+  /** True when the WASM software decoder (with inline ICY extraction) is active. */
+  isSoftwareAudio(): boolean {
+    return this.softwareStop !== null;
   }
 
   /** Current playback position in seconds (0 for unknown/live). */
