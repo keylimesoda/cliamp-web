@@ -185,6 +185,7 @@ export async function decodeAdts(
           continue;
         }
         if (offset + size > bytes.length) break;
+        signal.throwIfAborted();
         const data = bytes.slice(offset, offset + size);
         offset += size;
         resyncSkipped = 0;

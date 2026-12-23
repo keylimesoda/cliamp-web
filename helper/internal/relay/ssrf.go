@@ -246,9 +246,18 @@ func NewSafeHTTPClient(allowPrivate bool, insecureTLS bool, disableCompression b
 		}
 
 		var lastErr error
-		for _, ip := range candidates {
+		for i, ip := range candidates {
 			target := net.JoinHostPort(ip.String(), port)
-			conn, err := dialer.DialContext(ctx, network, target)
+			attemptCtx := ctx
+			var cancel context.CancelFunc
+			// Fail over quickly past a dead round-robin IP when alternatives remain.
+			if len(candidates) > 1 && i < len(candidates)-1 {
+				attemptCtx, cancel = context.WithTimeout(ctx, 2500*time.Millisecond)
+			}
+			conn, err := dialer.DialContext(attemptCtx, network, target)
+			if cancel != nil {
+				cancel()
+			}
 			if err == nil {
 				if wrapICY {
 					return newICYStatusConn(conn), nil

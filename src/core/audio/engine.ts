@@ -329,12 +329,12 @@ export class AudioEngine {
     this.element = el;
     const abortEl = (media: HTMLAudioElement) => {
       media.pause();
-      if (track.live) {
+      if (track.live || track.stream) {
         media.removeAttribute?.("src");
         media.load();
       }
     };
-    const relayedLiveRadio = track.provider === "radio" && !!track.live && isRelayedUrl(src.url);
+    const relayedLiveRadio = Boolean((track.live || track.stream) && isRelayedUrl(src.url));
     try {
       // Prefer CORS mode: crossOrigin="anonymous" lets the worklet and
       // analyser read real samples (speed + visualizer work).
@@ -656,7 +656,13 @@ export class AudioEngine {
     this.softwareStop?.();
     this.hlsStop?.();
     if (this.gaplessSource && this.ctx) this.ctx.suspend();
-    else this.element.pause();
+    else {
+      this.element.pause();
+      if (this.track?.live || this.track?.stream) {
+        this.element.removeAttribute?.("src");
+        this.element.load();
+      }
+    }
     this.setState("paused");
   }
 
@@ -670,7 +676,7 @@ export class AudioEngine {
     this.stopGapless();
     this.clearPreload();
     this.element.pause();
-    if (this.track?.live) {
+    if (this.track?.live || this.track?.stream) {
       this.element.removeAttribute?.("src");
       this.element.load();
     }
