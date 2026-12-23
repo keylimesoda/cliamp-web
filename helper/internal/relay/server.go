@@ -345,7 +345,12 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 			"icy-description",
 			"icy-url",
 		})
-		if w.Header().Get("Content-Type") == "" {
+		switch normalizeContentType(w.Header().Get("Content-Type")) {
+		case "audio/aacp", "audio/x-aac":
+			// Standardize legacy SHOUTcast AAC MIME types so strict nosniff clients
+			// (mobile/embedded browsers) decode ADTS AAC cleanly.
+			w.Header().Set("Content-Type", "audio/aac")
+		case "":
 			w.Header().Set("Content-Type", "audio/mpeg")
 		}
 		w.Header().Set("X-Final-URL", finalURL.String())
