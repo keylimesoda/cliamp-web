@@ -327,6 +327,14 @@ export class AudioEngine {
     if (generation !== this.loadGeneration) return;
     const el = this.processedElement;
     this.element = el;
+    const abortEl = (media: HTMLAudioElement) => {
+      media.pause();
+      if (track.live) {
+        media.removeAttribute?.("src");
+        media.load();
+      }
+    };
+    const relayedLiveRadio = track.provider === "radio" && !!track.live && isRelayedUrl(src.url);
     try {
       // Prefer CORS mode: crossOrigin="anonymous" lets the worklet and
       // analyser read real samples (speed + visualizer work).
@@ -334,17 +342,64 @@ export class AudioEngine {
       el.src = src.url;
       el.load();
       this.applyResume(el, src, startAtSec);
-      await el.play();
+      if (relayedLiveRadio) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            el.play(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new DOMException("Relayed stream playback timed out", "NotSupportedError")),
+                4500,
+              );
+            }),
+          ]);
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
+      } else {
+        await el.play();
+      }
     } catch (error) {
       if (generation !== this.loadGeneration) return;
       if (error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "AbortError")) {
         this.loading = false;
         throw error;
       }
+      // Close the failed/hung live socket immediately so retries never pile up
+      // orphaned streams against the relay's concurrent stream limit.
+      abortEl(el);
+      this.resumeCleanup?.();
+
+      // Some mobile/embedded Chromium builds hang on relayed ADTS AAC inside
+      // <audio> instead of rejecting with NotSupportedError; decode via WASM.
+      if (relayedLiveRadio && error instanceof DOMException && error.name === "NotSupportedError") {
+        try {
+          await this.playSoftwareAudio(async (signal, output) => {
+            const { decodeAacStream } = await import("./aac-stream");
+            await decodeAacStream(withRelayIcyParam(src.url), signal, output, undefined, (streamTitle) => {
+              if (generation === this.loadGeneration) this.updateTrack(track.path, { streamTitle });
+            });
+          });
+          if (generation !== this.loadGeneration) return;
+          this.loading = false;
+          this.notify();
+          return;
+        } catch (aacErr) {
+          if (generation !== this.loadGeneration) return;
+          if (aacErr instanceof HlsPlaylistError) {
+            await this.playHls(aacErr.url, generation);
+            if (generation !== this.loadGeneration) return;
+            this.loading = false;
+            this.notify();
+            return;
+          }
+          // Not ADTS AAC or WASM failed — continue to unconnected <audio> fallback.
+        }
+      }
+
       // A media element connected to Web Audio is silenced by CORS even
       // when routed around a worklet. Use an unconnected element instead.
-      el.pause();
-      this.resumeCleanup?.();
       const plain = this.plainElement;
       this.element = plain;
       plain.src = src.url;
@@ -615,6 +670,10 @@ export class AudioEngine {
     this.stopGapless();
     this.clearPreload();
     this.element.pause();
+    if (this.track?.live) {
+      this.element.removeAttribute?.("src");
+      this.element.load();
+    }
     try {
       if (this.seekable && Number.isFinite(this.element.currentTime)) this.element.currentTime = 0;
     } catch { /* ignore */ }
