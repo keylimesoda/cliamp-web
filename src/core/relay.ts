@@ -38,6 +38,14 @@ export interface RelayIcyMeta {
 const STORAGE_KEY = "cliamp-web:relay:v1";
 let memoryConfig: RelayConfig | null = null;
 
+function readEnvDefaultRelay(): RelayConfig {
+  const rawUrl = import.meta.env.VITE_DEFAULT_RELAY_URL ?? "";
+  const rawToken = import.meta.env.VITE_DEFAULT_RELAY_TOKEN ?? "";
+  const url = normalizeRelayUrl(rawUrl);
+  if (!url) return { url: "", token: "", enabled: false };
+  return { url, token: rawToken.trim(), enabled: true };
+}
+
 function hasLocalStorage(): boolean {
   try {
     return typeof localStorage !== "undefined" &&
@@ -77,7 +85,7 @@ export function readRelayConfig(): RelayConfig {
         const enabled = Boolean(parsed.enabled) && normalizeRelayUrl(url) !== null;
         return { url, token, enabled };
       }
-      if (memoryConfig === null) return { url: "", token: "", enabled: false };
+      if (memoryConfig === null) return readEnvDefaultRelay();
     } catch {
       /* fall through to in-memory fallback */
     }
@@ -86,7 +94,7 @@ export function readRelayConfig(): RelayConfig {
     const enabled = Boolean(memoryConfig.enabled) && normalizeRelayUrl(memoryConfig.url) !== null;
     return { url: memoryConfig.url, token: memoryConfig.token, enabled };
   }
-  return { url: "", token: "", enabled: false };
+  return readEnvDefaultRelay();
 }
 
 export function writeRelayConfig(config: RelayConfig): void {

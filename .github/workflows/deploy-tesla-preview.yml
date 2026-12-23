@@ -67,6 +67,9 @@ jobs:
           node --test scripts/safebrowsing-proto.test.mjs
 
       - name: Build production app
+        env:
+          VITE_DEFAULT_RELAY_URL: ${{ secrets.VITE_DEFAULT_RELAY_URL }}
+          VITE_DEFAULT_RELAY_TOKEN: ${{ secrets.VITE_DEFAULT_RELAY_TOKEN }}
         run: npm run build
 
       - name: Include FreeMono license notice

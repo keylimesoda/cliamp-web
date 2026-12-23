@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildRelayFetchUrl,
   buildRelayMetaUrl,
@@ -60,5 +60,22 @@ describe("relay config and URL helpers", () => {
     expect(metaUrl).toBe(
       "https://cliamphelp.electriclab.net/meta?t=tok123&u=http%3A%2F%2Fradio.example.com%3A8000%2Flive",
     );
+  });
+
+  it("uses build-time VITE_DEFAULT_RELAY_* env defaults until overridden", () => {
+    vi.stubEnv("VITE_DEFAULT_RELAY_URL", "https://cliamphelp.electriclab.net/");
+    vi.stubEnv("VITE_DEFAULT_RELAY_TOKEN", " baked-token ");
+    try {
+      expect(isRelayActive()).toBe(true);
+      expect(getActiveRelay()).toEqual({
+        url: "https://cliamphelp.electriclab.net",
+        token: "baked-token",
+      });
+
+      writeRelayConfig({ url: "https://cliamphelp.electriclab.net", token: "baked-token", enabled: false });
+      expect(isRelayActive()).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
