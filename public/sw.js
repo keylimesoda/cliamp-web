@@ -1,6 +1,6 @@
 // cliamp-web service worker — app-shell caching only.
 // Audio streams and provider APIs are never cached (no-store).
-const CACHE = "cliamp-shell-v5";
+const CACHE = "cliamp-shell-v6";
 // Relative to the worker's own URL, so the app works at any base path.
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 
